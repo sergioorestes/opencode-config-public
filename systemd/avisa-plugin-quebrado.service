@@ -1,0 +1,8 @@
+[Unit]
+Description=Avisa quando um plugin do OpenCode deixou de carregar
+Documentation=file://%h/.config/opencode/bin/avisa-plugin-quebrado.sh
+
+[Service]
+Type=oneshot
+Nice=19
+ExecStart=%h/.config/opencode/bin/avisa-plugin-quebrado.sh

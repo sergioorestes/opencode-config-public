@@ -1,0 +1,23 @@
+{
+  // Só type-check: nada aqui emite. Quem transpila é o Bun, na hora de carregar o plugin.
+  // O `bun build` da guarda continua ao lado porque pega o que falta aqui quando as
+  // dependências não estão instaladas — e porque erro de sintaxe some antes de virar tipo.
+  "compilerOptions": {
+    "target": "es2022",
+    "module": "esnext",
+    // `bundler` + `allowImportingTsExtensions`: os plugins importam `../lib/aviso.ts` COM a
+    // extensão, que é como o Bun resolve na hora do `import()` — ver o cabeçalho do aviso.ts.
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "jsx": "preserve",
+    "jsxImportSource": "@opentui/solid",
+    "noEmit": true,
+    "strict": true,
+    "skipLibCheck": true,
+    "types": ["node"]
+  },
+  "include": ["plugin/**/*.ts", "plugins/**/*.ts", "plugins/**/*.tsx", "tui-plugins/**/*.tsx", "lib/**/*.ts"],
+  // Os `.bak-*` são fotografias de versões antigas, guardadas de propósito; não são código
+  // que roda (o OpenCode só carrega `.ts`) e não têm de passar no type-check de hoje.
+  "exclude": ["node_modules", "**/*.bak-*"]
+}

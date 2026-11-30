@@ -1,0 +1,14 @@
+[Unit]
+Description=Confere a qualidade da compactacao uma vez por dia
+
+[Timer]
+# Diario, nao mais frequente: o veredito olha uma janela de 7 dias e o script varre o
+# `opencode.db` inteiro (550 MB), o que custa alguns segundos de I/O. Uma passada por dia
+# pega a regressao no dia seguinte, e a marca de hash evita reavisar o mesmo achado.
+OnCalendar=daily
+RandomizedDelaySec=30min
+AccuracySec=5min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

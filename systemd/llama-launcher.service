@@ -1,0 +1,25 @@
+[Unit]
+Description=llama-server on-demand launcher
+After=network.target
+
+[Service]
+Environment=LD_LIBRARY_PATH=/usr/local/cuda-13/lib64:/usr/local/cuda-13/lib
+ExecStart=/opt/llama.cpp/llama-launcher.sh
+Restart=always
+RestartSec=3
+# O llama-server é iniciado com setsid + PID file próprio e existe para SOBREVIVER ao
+# launcher (a rota /stop é quem o derruba). Ele continua no cgroup do serviço, então o
+# KillMode padrão (control-group) derrubaria o modelo carregado a cada restart do
+# launcher — inclusive nos automáticos do Restart=always.
+KillMode=process
+# ...e o preço disso, achado em 2026-08-30: o systemd mata só o processo principal e deixa
+# o filho `nc -lN 8011` de pé. Ele continua com a PORTA DE CONTROLE, então o daemon novo
+# sobe sem conseguir escutar e quem responde `/health` e `/start` continua sendo o VELHO,
+# com a `ud4xl_args()` da versão anterior em memória. É a mecânica por trás do "editei o
+# perfil e não entrou em vigor" documentado no cabeçalho do llama-launcher.sh, que já
+# custou uma tarde em 25/08. O ExecStopPost derruba só o listener e preserva a intenção
+# acima — o llama-server, que não é filho do `nc`, continua sobrevivendo ao restart.
+ExecStopPost=/bin/sh -c 'pkill -f "^nc -lN 8011" || true'
+
+[Install]
+WantedBy=default.target

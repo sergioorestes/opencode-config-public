@@ -1,0 +1,7 @@
+[Unit]
+Description=Avisa quando o veredito do checar-compactacao.py reprova
+Documentation=file://%h/.config/opencode/bin/avisa-compactacao.sh
+
+[Service]
+Type=oneshot
+ExecStart=%h/.config/opencode/bin/avisa-compactacao.sh

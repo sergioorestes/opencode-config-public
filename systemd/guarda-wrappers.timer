@@ -1,0 +1,14 @@
+[Unit]
+Description=Verifica a cada 2 min se os wrappers de ~/.local/bin sumiram
+
+[Timer]
+# Roda logo depois do boot e a cada 2 min. A janela de 2 min é o pior caso da hora
+# registrada no log — bom o bastante para cruzar com sessão e histórico, e barato porque
+# em regime normal o script sai no primeiro `if` sem escrever nada.
+OnBootSec=1min
+OnUnitActiveSec=2min
+AccuracySec=10s
+Persistent=true
+
+[Install]
+WantedBy=timers.target

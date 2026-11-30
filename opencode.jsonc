@@ -1,0 +1,1226 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  // Plugin de npm entra PINADO. A regra foi paga: um plugin daqui quebrou por atualização
+  // automática estando em `@latest`, e a saída foi removê-lo — junto com todos os agentes
+  // dele. O texto completo está em a versão antiga de `opencode.jsonc` (linhas 40-46). Estes
+  // As versões abaixo são compatíveis com o OpenCode v2 e foram fixadas em 2026-10-12.
+  // Bump é deliberado, e `bin/conferir-config.sh` reprova entrada sem versão.
+  "plugins": [
+    "@slkiser/opencode-quota@6.3.0"
+  ],
+  "model": "claude-agent/sonnet",
+  // O OpenCode v2 seleciona o agente primário pela configuração no TUI.
+  // Os atalhos podem sobrescrever o modelo por sessão por meio do wrapper.
+  "default_agent": "build",
+  // Claude via provider nativo `claude-agent` (login do `claude` por CLAUDE_CONFIG_DIR), desde 2026-11-21.
+  "enabled_providers": [
+    "claude-agent",
+    "openai",
+    "llamacpp"
+  ],
+  // small_model — o consumidor é `Provider.getSmallModel` no binário, que gera o NOME de
+  // sessão / projeto: a tarefa mais barata da sessão, e não há razão para ela sair da máquina.
+  // Desde 2026-09-30 é o compactor 9B, pedido do operador ao aposentar o Ollama (o
+  // `qwen25-coder-15b-cpu`, 1.5B em CPU no Ollama, era o único uso que sobrava dele). O plugin
+  // `llama-launcher.ts` sobe o compactor sob demanda em QUALQUER chamada a este modelo, título
+  // incluído: com o servidor parado pelo `reaper-compactor`, a primeira sessão depois do ócio
+  // espera a carga medida de ~13 s antes do nome aparecer. O truncamento silencioso do Ollama
+  // (18 cortes em 7 dias com o tag antigo) deixa de existir com ele.
+  "small_model": "claude-agent/haiku",
+  // todowrite + sidebar Todo nativos (v2.2+); substituem o plugins/todo-compat removido.
+  "experimental": { "todo": true },
+  "tool_output": {
+    "max_bytes": 6000
+  },
+  // === MEDIÇÃO DE 2026-09-05 — o gatilho ESTÁ CERTO, e a cauda FICA em 6.000 ===========
+  // Sessão `ses_f90175ae4ffe…` (`typescript`, `llamacpp/qwen3.8-27b`), pedido "Implemente
+  // a Fase 6": CINCO compactações em 33 min (15:38, 15:46, 15:55, 16:04, 16:11) e zero
+  // escritas. O contexto TOTAL imediatamente antes de cada uma foi 44.607 · 44.054 ·
+  // 44.678 · 43.917 · 43.857 — todos logo acima do gatilho de 43.808. Está funcionando
+  // exatamente como a fórmula acima diz.
+  //
+  // ARMADILHA DE LEITURA QUE QUASE VIROU "BUG DE CONFIG", registrada porque custou tempo:
+  // a primeira leitura desta mesma sessão deu 16.710 · 20.581 · 22.224 · 21.716 · 18.512 e
+  // sustentou a conclusão errada de que o gatilho disparava com um terço da janela. Aqueles
+  // números são a mensagem DO PRÓPRIO RESUMO (`i=3, o≈2.800-3.700, cw≈14k-18k`), medida
+  // DEPOIS do corte — não o contexto que disparou. Ao consultar o `opencode.db` pegue as
+  // DUAS mensagens de assistente anteriores ao evento, não a primeira que tiver `tokens`.
+  //
+  // O QUE ISTO SIGNIFICA: não há número de config errado aqui. A janela útil por ciclo é
+  // ~26k (43.808 menos o piso de prefixo+resumo+cauda) e a tarefa pedia ~50k de evidência.
+  // A CAUDA NÃO SOBE — propus 16.000 olhando só para a releitura, e a revisão de
+  // 2026-09-04 já havia REJEITADO 12.000 com medida: a cauda é PISO e derrubaria a janela
+  // útil para ~20,5k. Fica 6.000. Config é mitigação; o conserto é FATIAR o pedido.
+  // === O BLOCO TEM CINCO CAMPOS NA 1.18.27, NÃO UM (lido do binário, 2026-09-05) =======
+  // === QUANTO CUSTA O PREFIXO, MEDIDO EM 2026-09-09 =====================================
+  // Um turno TRIVIAL ("responda apenas OK") no agente `typescript` gravou 15.018 tokens no
+  // `opencode.db`. Isso é 27% do gatilho de compactação do 27B (55.296 = limit.input 61.440
+  // menos os 6.144 de `reserved`) gastos antes de qualquer trabalho — e explica por que
+  // sessão desse agente compacta mais cedo do que a janela de 65.536 faria supor.
+  //
+  // A DECOMPOSIÇÃO SURPREENDE, e muda onde vale mexer: o prompt do PRÓPRIO agente são
+  // 2.331 tokens (9.324 chars) e o `AGENTS.md` outros 3.492 — juntos 5.823, pouco mais de um
+  // terço. Os ~9.200 restantes são o prompt-base do OpenCode e os SCHEMAS DAS TOOLS. Ou
+  // seja, enxugar o prompt do agente rende pouco; o peso está em quantas ferramentas estão
+  // ligadas, que é o que o veto de `mslearn`/`context7` nos agentes de 32k já ataca (o
+  // schema do `mslearn` sozinho foi medido em ~1,2k num commit anterior).
+  //
+  // COMO REMEDIR, se alguém mexer nas tools: `opencode run --agent <nome>` com um prompt de
+  // uma linha, e ler `tokens` da mensagem `assistant` no `opencode.db`. É barato e é o único
+  // número que conta o prefixo REAL, com base, tools e arquivos de projeto juntos.
+  //
+  // `compaction: {auto, prune, tail_turns, preserve_recent_tokens, reserved}` — o schema
+  // está em `opencode.exe` (`compaction:D.optional(D.Struct({…}))`), e as descrições
+  // citadas abaixo são as dele, não paráfrase. As constantes do módulo, no mesmo bloco do
+  // binário: `Ld=2000, Id=15000` (fórmula da cauda), `Fh=40000, jh=20000, xh=2000`
+  // (poda), `Xd=20000` (reserva default), `Pd=["skill"]` (única tool poupada da poda).
+  //
+  // GATILHO, literal:
+  //   Is(e)  = limit.input ? max(0, limit.input - reserva) : max(0, context - maxOutput)
+  //            reserva = cfg.compaction.reserved ?? min(20000, maxOutputTokens(model))
+  //   Dl(e)  = (tokens.total || input+output+cache.read+cache.write) >= Is(e)
+  //
+  // `reserved: 8192` FIXA a reserva no teto de saída declarado deste modelo em vez de
+  // deixá-la depender do que `maxOutputTokens` resolve em runtime (8.192 ou 20.000, o que
+  // moveria o gatilho entre 43.808 e 32.000). MEDIDO DEPOIS DE ESCREVER ISTO: o valor
+  // efetivo já era 8.192 — as cinco compactações de 2026-09-05 dispararam com o contexto
+  // em 44.607 · 44.054 · 44.678 · 43.917 · 43.857, todos logo acima de 43.808. Ou seja,
+  // este campo é NO-OP hoje; ele existe para que o número pare de depender de uma
+  // resolução em runtime, não porque estivesse errado.
+  //
+  // 8.192 -> 6.144 EM 2026-09-11, e agora o campo deixou de ser no-op: ele passou a ser a
+  // única alavanca de FREQUÊNCIA que sobrou depois de três alavancas de DURAÇÃO falharem no
+  // mesmo dia (prompt de brevidade no `plugin-desligado/tamanho-resumo.ts`, temperatura e
+  // `presence-penalty` no bloco do sampler do `llama-launcher.sh`).
+  //
+  // A RESERVA ESTAVA GUARDANDO O QUE NUNCA É USADO. Saída real por posto, medida sobre o
+  // banco inteiro em 2026-09-11:
+  //
+  //   llamacpp/qwen3.8-27b ....... n=10.093  p50    77  p99   989  max 5.232
+  //   anthropic/claude-opus-5 .... n= 1.724  p50   283  p99 2.834  max 8.228
+  //   ollama/qwen36-opencode ..... n=   327  p50   235  p99 4.096  max 4.096
+  //
+  // O 27B nunca passou de 5.232 em dez mil turnos. 6.144 cobre esse pior caso com 912 de
+  // folga e é o ÚLTIMO degrau seguro: 5.120 ficaria ABAIXO do máximo já observado.
+  //
+  // O QUE SE GANHA, contando os turnos do 27B cujo contexto passa do gatilho:
+  //
+  //   reserved 8.192 -> gatilho 53.248 -> 214 turnos acima   (hoje)
+  //   reserved 7.168 -> gatilho 54.272 -> 149 turnos          (-30%)
+  //   reserved 6.144 -> gatilho 55.296 ->  96 turnos          (-55%)
+  //   reserved 5.120 -> gatilho 56.320 ->  52 turnos          (-76%, mas corta a saída)
+  //
+  // O CAMPO É GLOBAL, não por modelo, então confira o efeito nos postos pagos antes de mexer
+  // de novo: só o `claude-opus-5` passa de 6.144, em 2 turnos de 1.724 (0,12%). Para ele isso
+  // não morde, porque a janela é de 200k/1M e o gatilho está longe de ser o limite que amarra.
+  //
+  // `tool_output.max_bytes` NÃO É ALAVANCA PARA O PAYLOAD DE COMPACTAÇÃO — FECHADO EM
+  // 2026-09-17, e a dúvida que estava escrita aqui ("não deu para confirmar daqui o que ele
+  // limita no que é ENVIADO") morre com o binário, sem proxy.
+  //
+  // O prompt de compactação é montado por `pd()`, que renderiza cada mensagem, e CADA
+  // resultado de ferramenta passa por `Ed = (e) => e.length <= Wa ? e : e.slice(0, Wa) +
+  // "\n[truncated]"`. A constante do módulo é `Wa = 2000` CARACTERES. Ou seja: o clamp da
+  // compactação morde MUITO antes dos 6.000 bytes deste campo, e baixá-lo não tira um token
+  // do prefill do compactador. Só mexeria se descesse ABAIXO de 2.000 — e aí o preço é cegar
+  // o agente no turno normal, que é onde ele precisa ler o arquivo. Alavanca morta nos dois
+  // sentidos.
+  //
+  // O CLAMP DE 2.000 É A CAUSA DA CÓPIA DE RESUMO EM CICLO SÓ DE LEITURA (2026-09-25). No binário
+  // 1.18.32 ele virou `toolOutputMaxChars: Jd` (`Jd = 2000`) no `SessionCompaction.process`, e a
+  // conversa vai como mensagens, não mais inline. Ciclo que só lê chega ao compactador como
+  // cabeçalhos de arquivo; se o agente RELÊ o que o resumo não trouxe, a entrada não tem fato
+  // novo e o resumo anterior volta idêntico (`ses_f25e3f266ffe…`, 3ª compactação). Contornar o
+  // clamp só na compactação (`leitura-na-compactacao.ts`) foi testado e REMOVIDO em 25/09: no
+  // backend de produção o 9B passou a copiar MAIS. Ver `docs/catraca-compactacao-20260916.md`.
+  //
+  // COMPOSIÇÃO REAL do payload, re-renderizando com o mesmo algoritmo sobre o ciclo que
+  // terminou na compactação das 14:09 da `ses_f5001bb5affe…` (17.318 chars = 5.538 tokens; a
+  // compactação real mediu 8.260 de input, e a diferença é o resumo anterior mais o
+  // template):
+  //     resultado de ferramenta ... 92%   (JÁ depois do clamp)
+  //     chamada de ferramenta ......  5%
+  //     texto de usuário ...........  0,6%
+  //     texto do assistente ........  0%
+  // O clamp jogou fora 64.283 chars, 79% da saída bruta. Prefill alto aqui NÃO é saída
+  // grande: é MUITA chamada — oito leituras a 2.000 chars cada. Quem reduz é fatiar o pedido,
+  // não apertar byte.
+  //
+  // ⚠️ O QUE ENTRA INTEIRO, E NINGUÉM CLAMPA: a CHAMADA (`JSON.stringify(state.input)`). Medido
+  // no banco inteiro (19.486 parts de tool): `write` chega a 26.661 chars de input, o
+  // `apply_patch` a 23.416 e o `edit` a 13.477 — contra saídas que o clamp corta em 2.000. Numa
+  // sessão que ESCREVE, cada arquivo escrito volta por inteiro em toda compactação seguinte.
+  // Corolário para os postos locais: preferir `edit` a `write` de arquivo inteiro, e manter
+  // pequeno o que se escreve num ciclo.
+  //
+  // Segue valendo o lembrete do bloco do `limit.input`: mudar este campo obriga a refazer a
+  // soma `input + maior tool_output + resposta`. E o campo NÃO limita o que é ARMAZENADO —
+  // há `part` de `grep` com 59.959 chars no banco com `max_bytes` em 6.000. São dois pontos
+  // de leitura de limite no binário, e um deles lê outra fonte de config; qual dos dois serve
+  // cada tool NÃO foi apurado, porque deixou de importar para este eixo.
+  //
+  // `prune: true` ("Enable pruning of old tool outputs (default: false)") descarta saída
+  // de ferramenta ANTIGA — nunca a do turno recente (`if(m<2)continue`), nunca antes do
+  // último resumo, nunca `skill`. HONESTIDADE SOBRE O QUE ELE FAZ HOJE: só agecom mais de
+  // `Fh`=40.000 tokens de saída acumulada, e só poda se o ganho passar de `jh`=20.000 —
+  // ou seja, ~60k. A via `typescript` compacta com ~20k de contexto TOTAL, então isto é
+  // INERTE no regime atual. Entra porque é o default errado (false) e porque passa a
+  // valer sozinho no dia em que o gatilho for corrigido; não porque resolve algo hoje.
+  //
+  // `tail_turns` FICA DE FORA, e por leitura, não por gosto: em `SessionCompaction.select`
+  // ele é `K = H===undefined ? V : V.slice(-H)` ANTES do laço que soma turnos até estourar
+  // o orçamento `pd()`. É um teto ADICIONAL — só pode ENCURTAR a cauda, nunca alongá-la.
+  // Eu o havia sugerido como forma de preservar mais continuidade; é o contrário. Com
+  // `tail_turns: 2` a cauda passaria a ser "no máximo 2 turnos E no máximo 6.000 tokens",
+  // podendo cortar o que hoje cabe. Se um dia a intenção for ENCURTAR o piso, é aqui.
+  //
+  // `preserve_recent_tokens` continua 6.000 — ver a nota de 2026-09-05 logo abaixo.
+  "compaction": {
+    "prune": true,
+    "reserved": 6144,
+    "preserve_recent_tokens": 6000
+  },
+  "lsp": {
+    "yaml-ls": {
+      "disabled": true
+    },
+    "bash": {
+      "disabled": true
+    },
+    "dockerfile": {
+      "disabled": true
+    },
+    "go": {
+      "disabled": true
+    }
+  },
+  "formatter": false,
+  "permission": {
+    "bash": {
+      "*": "allow",
+      "git push*": "ask",
+      "git commit*": "ask",
+      "gh pr*": "ask",
+      "rm -rf*": "ask",
+      "git reset --hard*": "ask",
+      "git clean*": "ask"
+    },
+    "edit": {
+      "*": "allow",
+      "**/.env": "deny",
+      "**/*.pem": "deny",
+      "**/*.key": "deny",
+      ".env": "deny",
+      "*.pem": "deny",
+      "*.key": "deny"
+    },
+    "read": {
+      "*": "allow",
+      "**/.env": "ask",
+      "**/*.pem": "ask",
+      "**/*.key": "ask",
+      ".env": "ask",
+      "*.pem": "ask",
+      "*.key": "ask"
+    },
+    "slack_*send*": "ask",
+    "slack_*schedule*": "ask",
+    "slack_*upload*": "ask"
+  },
+  "mcp": {
+    "cbm": {
+      // codebase-memory-mcp — grafo de código local, servidor stdio. Entrou em 2026-09-04
+      // porque a recuperação era o gargalo REAL: na mesma tarefa, o `typescript` gastou 244
+      // passos sem responder e o `ts-coder` respondeu errado, e AMBOS falharam no mesmo
+      // ponto — achar o código Alfa. (O `ts-coder` foi REMOVIDO em 2026-09-05; a medida segue
+      // valendo, e foi ela que sustentou a remoção — ver docs/comparacao-ts-cbm-20260904.md.) O glob `**/alfa*` não casa nada porque os arquivos são
+      // `feedAlfa.ts`; `cbm_search_code --pattern Alfa` devolve os cinco arquivos em 18 ms.
+      // O nome é CURTO de propósito: cada tool vira `cbm_<nome>` no schema, e nome de tool
+      // é prefixo pago em todo turno.
+      "type": "local",
+      // Caminho ABSOLUTO, e exatamente o mesmo string que o Claude Code usa em
+      // ~/.claude-personal/.claude.json e ~/.claude-work/.claude.json. A admissao do daemon
+      // cbm casa pelo caminho do executavel do cliente: um cliente que sobe de outro caminho
+      // nunca e admitido e o handshake estoura em 30 s ("CBM daemon is active or starting
+      // but could not accept this client within 30000 ms").
+      //
+      // 2026-09-12 — O CAMINHO VOLTOU PARA `~/.local/bin`, e a inversao foi medida, nao
+      // escolhida. O update das 00:06 reinstalou o binario standalone de 293 MB em
+      // ~/.local/bin/codebase-memory-mcp (o que fora removido em 2026-09-09), e e
+      // dele que o daemon vivo sobe, porque `which codebase-memory-mcp` resolve la. Com o
+      // shim do nvm aqui, ESTA entrada era a rejeitada e o registro duplicado la embaixo era
+      // o que conectava — o inverso do sintoma de 2026-09-09/10. Ambos os caminhos servem
+      // 0.10.8; o que decide e qual deles o daemon ja ocupou.
+      //
+      // REGRA QUE SOBROU DAS DUAS INVERSOES: o caminho canonico e o que o INSTALADOR
+      // regenera, nao o que se prefere. Ele reescreve `plugins/cbm-augment.ts` e os hooks
+      // `~/.claude*/hooks/cbm-*` apontando para `~/.local/bin`, entao qualquer caminho
+      // diferente aqui volta a divergir no proximo update. Se um dia o standalone for
+      // removido de novo, e o shim do nvm que vira canonico — e ai TODOS os pontos abaixo
+      // mudam juntos, nunca um so:
+      //   opencode.jsonc (este bloco) | ~/.claude-work/.claude.json e mcp-servers.json
+      //   ~/.claude-personal/.claude.json e mcp-servers.json | os 3 hooks cbm-* de cada uma
+      //   das duas config dirs | CBM_BIN em bin/conferir-config.sh
+      "command": ["{env:HOME}/.local/bin/codebase-memory-mcp"],
+      // `timeout` (2026-09-22): o `MCP.connectLocal` do binario 1.18.32 usa `F.timeout ?? UD`,
+      // e o `UD` e 30.000 ms — o mesmo numero do erro que o operador ve, `cbm Operation timed
+      // out after 30000ms`. O handshake medido HOJE, com a maquina carregada (27B na :8009 mais
+      // o compactador), foi de 3,4 e 3,8 s; o binario tem 293 MB e a subida dele disputa CPU com
+      // dois llama-server. 30 s e margem estreita para esse arranjo, 120 s nao. Isto NAO e
+      // conserto de daemon travado: se o daemon recusar o cliente, o erro vem do lado dele
+      // ("could not accept this client within 30000 ms") e a causa e caminho ou build, nao este
+      // campo.
+      //
+      // 2026-11-07 — VERSÃO E TAMANHO MUDARAM: o binário é **0.12.1** e tem **331 MB**
+      // (`~/.local/bin/codebase-memory-mcp`, reinstalado às 21:21). Os "293 MB" e os
+      // "0.10.8" das entradas acima ficam como estão: são a medição de 2026-09-12 e de
+      // 2026-09-22, e reescrevê-las apagaria o que foi medido naquele dia. O argumento do
+      // `timeout: 120000` só FICOU MAIS FORTE — o binário cresceu 38 MB e a subida dele
+      // continua disputando CPU com os llama-server. O caminho NÃO mudou, o que mantém válida
+      // a regra das duas inversões ("o caminho canônico é o que o INSTALADOR regenera").
+      //
+      // O QUE O UPDATE QUEBROU, E É O MOTIVO DESTA ENTRADA: ele ZEROU o store de índices.
+      // Um minuto depois da reinstalação, `~/.cache/codebase-memory-mcp/` tinha só
+      // `activity.db` e `_config.db` (496K, nenhum banco de grafo), e `cbm_list_projects`
+      // respondia `total: 0` com o hint "No projects indexed" — em TODOS os projetos, não só
+      // no que estava aberto. Com `auto_index = false` (conferido em `config list` nesta data)
+      // nada volta sozinho: **reindexar é manual**.
+      //
+      // E NÃO DÁ PARA REINDEXAR DE DENTRO DE UMA SESSÃO: `index_repository` não está no
+      // payload MCP de agente nenhum — o filtro `tools` libera `cbm_search_code` e
+      // `cbm_list_projects`, e nada mais (confirmado pelo catálogo do Code Mode em
+      // 2026-11-07). O conserto sai do CLI, de fora:
+      //   codebase-memory-mcp cli index_repository --repo-path /caminho/absoluto/do/repo
+      // A FLAG TEM HÍFEN. `repo_path=...`, que é a forma citada pelo hint do próprio servidor
+      // e pelas `instructions` dele, volta `{"error":"repo_path is required"}` e queima a
+      // chamada. `cli <tool> --help` lista as flags reais de cada tool.
+      //
+      // TRÊS LIMITES DE COBERTURA, medidos no índice novo de um repo de trabalho (8.890 nós, 38.271
+      // arestas) e que valem para qualquer repo .NET desta casa:
+      //   1. `deploy/` é EXCLUÍDO do índice (com `.vscode` e `.git`). Manifesto de k8s e
+      //      runbook são invisíveis ao grafo — ali `grep` não é opcional.
+      //   2. `.razor` dá parse inutilizável (13 arquivos num repo de trabalho, o dashboard Blazor
+      //      inteiro). Componente Blazor não está no grafo.
+      //   3. O parser NÃO entende bloco `extension` do C# 14: em
+      //      `ProjetoB.Core/Http/RetryRules.cs` as faixas 46-52, 59, 65-71, 74-75, 106,
+      //      112 e 136 saíram como `parse_partial`, e os membros declarados dentro dos blocos
+      //      não entram no grafo. Para extension member, o grafo dá FALSO NEGATIVO e quem
+      //      responde é `grep`. Isto tende a piorar conforme o C# 14 se espalha pelos repos.
+      "timeout": 120000,
+      "enabled": true
+    },
+    // RELIGADO em 2026-09-08, por decisão do operador, e o custo é conhecido: foi DESLIGADO
+    // em 2026-08-29 (commit anterior) com medida — ZERO chamadas em 3.038 tool calls de cinco
+    // dias, contra ~1,2k tokens de schema por turno. Aquela medida NÃO foi refutada; ela foi
+    // sobrepujada por uma escolha de cobertura. O que mudou: o `dotnet` é a ÚNICA via que
+    // recebe estas tools (o `context7` cobre `python` e `typescript`), então o pedágio de
+    // ~1,2k tok/turno é pago na janela de 65k de UM agente, não nos três.
+    //
+    // SE O NÚMERO SE REPETIR, DESLIGUE DE NOVO: o critério é o de 2026-08-29 — conte as
+    // chamadas reais depois de alguns dias de uso e, se vier zero outra vez, `enabled: false`
+    // aqui e reverta o passo (2) do prompt do `dotnet` junto.
+    //
+    // A LIÇÃO DE 2026-09-05 VALE NOS DOIS SENTIDOS, e é por isso que o prompt do `dotnet`
+    // mudou no MESMO commit que este bloco: config e instrução não podem divergir. Naquela
+    // data o servidor estava desligado e as INSTRUÇÕES ainda mandavam usá-lo, o que produzia
+    // o `invalid` que o próprio prompt descreve como turno perdido. Agora seria o inverso —
+    // servidor ligado com prompt mandando não chamar é tool paga e nunca usada. O comando
+    // `/mslearn` segue aposentado: quem chama é o agente, não o operador.
+    "mslearn": {
+      "type": "remote",
+      "url": "https://learn.microsoft.com/api/mcp",
+      "enabled": true
+    },
+    // LOCAL (stdio) desde 2026-09-08; era `remote` para https://mcp.context7.com/mcp. O
+    // servidor local e o remoto expõem as MESMAS duas tools (`resolve-library-id` e
+    // `query-docs`, sondadas nos dois nesta data: remoto v4.0.5, local v4.0.6), então o
+    // recorte em `tools` abaixo NÃO muda. O que muda é onde o processo roda: em `local` o
+    // handshake e o schema saem do node desta máquina, em vez de uma ida ao
+    // mcp.context7.com por sessão. A CONSULTA em si continua saindo para a API da Upstash —
+    // `local` não significa offline, significa que o cliente MCP é local.
+    //
+    // VERSÃO PINADA pela mesma regra do bloco `plugin` lá em cima: `@latest` num processo
+    // que sobe a cada sessão é atualização automática sem revisão. Bump é deliberado.
+    //
+    // DESLIGADO AQUI, LIGADO PELO WRAPPER (2026-09-30): o `npx` subia em TODA sessão, inclusive
+    // nas vias que negam as tools. Uso medido no `opencode.db`, histórico inteiro: typescript 35
+    // chamadas, python 4, plan 4, build 1 (02/09, antes do veto). O `bin/opencode` liga o
+    // servidor quando `--agent` é `typescript`, `python` ou `plan`. Trocar de agente pelo Tab no
+    // meio da sessão NÃO sobe o servidor — a mesma limitação do `mslearn`, decidida na subida.
+    "context7": {
+      "type": "local",
+      "command": ["npx", "-y", "@upstash/context7-mcp@4.0.6"],
+      "enabled": false
+    },
+    // MCP oficial do Slack (2026-11-09). Sem registro dinâmico de cliente: exige app próprio do
+    // Slack, interno ou publicado no diretório (app "unlisted" é proibido), com `clientId` e
+    // `clientSecret`. As credenciais vêm do ambiente porque este diretório é repo no GitHub.
+    //
+    // LIGADO POR PADRÃO desde 2026-11-16, pedido do operador: o schema é pago em toda sessão.
+    //
+    // ESCRITA LIBERADA em 2026-11-16 (`chat:write`, `files:write`): envio de mensagem e de arquivo.
+    // Como `"*": "allow"` valeria para elas, `permission` põe as tools de envio em `ask`. Escopo
+    // novo exige o escopo no app `<APP_ID>` e refazer `opencode mcp auth slack`.
+    //
+    // `redirectUri` É OBRIGATÓRIO AQUI: sem ele o fluxo de `mcp auth` sobe o callback em porta
+    // ALEATÓRIA com caminho `/callback` (medido em 2026-11-09: `http://127.0.0.1:44135/callback`),
+    // e o Slack recusa porque exige a URL exata cadastrada no app. Com ele, o servidor local escuta
+    // na porta e no caminho desta URL. Ela é a única Redirect URL do app `<APP_ID>`.
+    "slack": {
+      "type": "remote",
+      "url": "https://mcp.slack.com/mcp",
+      "oauth": {
+        "clientId": "{env:SLACK_MCP_CLIENT_ID}",
+        "clientSecret": "{env:SLACK_MCP_CLIENT_SECRET}",
+        "redirectUri": "http://127.0.0.1:19876/mcp/oauth/callback",
+        "scope": "search:read.public search:read.private search:read.mpim search:read.im search:read.files search:read.users channels:history groups:history mpim:history im:history channels:read groups:read im:read mpim:read users:read users:read.email files:read canvases:read lists:read reactions:read emoji:read chat:write files:write"
+      },
+      "enabled": true
+    }
+    // NÃO REGISTRE O `codebase-memory-mcp` DE NOVO AQUI. Ele entrou em 2026-09-09 pelo
+    // um commit anterior (commit sobre postos -cpu, small_model e compaction — nunca mencionado no
+    // corpo) e saiu no mesmo dia: era o MESMO binário do `cbm` acima, porque
+    // `which codebase-memory-mcp` resolve para `~/.local/bin/codebase-memory-mcp`.
+    // Dois processos de 293 MB, `instructions` do servidor injetadas em dobro em todo system
+    // prompt, e — o que dói — NENHUM filtro da seção `tools` casava `codebase-memory-mcp_*`,
+    // então as 15 tools voltavam LIGADAS por essa porta (~6.1k tok de schema, prefixo 17
+    // bytes mais longo que `cbm_`), anulando o recorte de ~715 tok medido em 2026-09-04 e
+    // estourando a folga de 2.374 tok dos modelos Ollama. O nome curto `cbm` é o registro
+    // bom justamente porque nome de tool é prefixo pago em todo turno.
+    // 2026-09-11 — REMOVIDO DE NOVO, e desta vez a remocao nao fica sozinha.
+    // O que mudou desde um commit anterior: o estrago passou a ser INERTE se a entrada voltar.
+    // O filtro `"codebase-memory-mcp*": false` na secao `tools` nao existia antes — era o
+    // buraco que o paragrafo acima descreve, e e por ele que as 15 tools voltavam ligadas.
+    // Agora, se o registrador reescrever a entrada, ele sobe um processo a mais (visivel
+    // na janela de MCP como `failed to connect to this client within 30000 ms`, porque os
+    // dois registros sao o MESMO servidor — 0.10.8 nos dois caminhos), mas NAO recontrata
+    // as tools nem paga o schema. O sintoma fica barulhento e barato em vez de silencioso
+    // e caro. Se voltar, apague de novo: a linha e descartavel, o filtro e que segura.
+    // 2026-09-12 — VOLTOU E FOI REMOVIDO DE NOVO (terceira vez), reescrito pelo update das
+    // 00:06. A previsao do paragrafo acima se confirmou em cheio: o processo extra subiu, a
+    // janela de MCP mostrou o erro de 30 s — so que no `cbm`, nao neste, porque desta vez era
+    // o `cbm` que estava no caminho errado —, e o filtro `"codebase-memory-mcp*": false`
+    // segurou as 15 tools desligadas. Barulhento e barato, como projetado. Apague de novo.
+    //
+    // 2026-09-16 — QUARTA VEZ, e desta o operador viu o sintoma antes de o log: os DOIS nomes
+    // apareceram na janela de MCP da sessao. E o mesmo binario nos dois registros
+    // (`~/.local/bin/codebase-memory-mcp`, 0.10.8), entao o que ele custava era um
+    // processo de ~293 MB a mais, as `instructions` do servidor em dobro em TODO system prompt
+    // e a disputa de admissao do daemon — que casa pelo caminho do executavel e responde ao
+    // segundo cliente com o erro de 30 s. O filtro segurou as 15 tools desligadas de novo:
+    // barulhento e barato, como projetado nas vezes anteriores. Removido.
+    //
+    // 2026-09-27 — QUINTA VEZ, e o update para 0.11.0 (21:15) trouxe estrago NOVO: ele nao
+    // reescreveu so a entrada, reescreveu o ARQUIVO. O `opencode.jsonc` voltou re-serializado
+    // como JSON puro — 1.449 linhas / 119.275 bytes viraram 502 linhas / 44.866 bytes, e as
+    // 952 linhas de comentario deste arquivo foram APAGADAS. O conteudo semantico ficou
+    // intacto (as 16 chaves de topo, e todos os valores conferidos um a um contra o HEAD:
+    // zero divergencia), entao o que morreu foi so a documentacao — que e justamente o que
+    // nao se reconstroi de memoria. Dai a CAMADA 3, que e o `git`: este diretorio e um repo
+    // (`github.com/sergioorestes/opencode-config-public`), `git checkout -- opencode.jsonc` devolveu
+    // as 952 linhas, e e a unica defesa contra um registrador que serializa o arquivo inteiro.
+    // CONFIRA `git status` DEPOIS DE TODO `install`/`update` do cbm: um diff de ~960 delecoes
+    // com as 16 chaves de topo presentes e a assinatura deste estrago, e nao uma mudanca sua.
+    // As camadas 1 e 2 seguem valendo e seguem baratas.
+    //
+    // O REGISTRO BOM E O `cbm`, e a razao nao e estetica: cada tool vira `<registro>_<nome>`
+    // no schema, os filtros da secao `tools` sao escritos para `cbm_*`, e nome de tool e
+    // prefixo pago em todo turno. Um registro com 19 caracteres no nome cobra 17 a mais que
+    // `cbm_` em cada uma das 15 tools, em cada turno de cada sessao.
+  },
+  "tools": {
+    // ORÇAMENTO DE SCHEMA, medido em 2026-09-04: os 15 tools do `cbm` somam 24.508 bytes
+    // (~6.119 tokens). A folga do teto nos modelos Ollama é de 2.374 tokens, então ligar
+    // tudo ESTOURA. O recorte abaixo custa ~966 tokens e resolve a falha medida:
+    //   cbm_search_code ....... 548 tok — grep sobre CONTEÚDO com o grafo por cima; é ele
+    //                           que acha `feedAlfa.ts` a partir de "Alfa"
+    //   cbm_get_code_snippet .. 251 tok — lê o símbolo exato em vez do arquivo inteiro,
+    //                           que é o que estourava a janela de 32k do coder30 (saiu em
+    //                           2026-09-29, com o `editor`)
+    //   cbm_list_projects ..... 167 tok — os tools exigem `project`, e o nome é derivado do
+    //                           caminho; sem isto o agente não tem como descobri-lo
+    // Os caros ficam DESLIGADOS: cbm_search_graph (1.045) e cbm_trace_path (815) só nas
+    // vias de janela grande. ONDE, concretamente (2026-09-05 — antes disso a frase "liberados
+    // agente por agente" era promessa: NENHUM agente as ligava): em `agent.plan.tools`, o
+    // único com Opus fixo, e no `build` do ramo Opus do `bin/opencode`, por alias.
+    // AS OUTRAS 10 NÃO EXISTEM EM SESSÃO NENHUMA, e o servidor não sabe disso: as
+    // `instructions` que ele injeta em todo system prompt mandam usar `search_graph`,
+    // `trace_path`, `query_graph`, `get_architecture`, `index_status`, `index_repository` e
+    // `check_index_coverage`. Esse texto vem do servidor e não é editável daqui — o
+    // contrapeso está na seção de prefixo de MCP do AGENTS.md global.
+    // 2026-09-27 — o MESMO vale para os três agentes que o instalador escreve
+    // (`agents/codebase-memory{,-scout,-auditor}.md` e as cópias em
+    // `skills/codebase-memory/agents/`): o frontmatter deles liberava 11 `permission` com o
+    // nome NATIVO (`codebase-memory-mcp_search_graph`), que não casa tool nenhuma desta
+    // máquina. Reapontados para `cbm_*` nessa data. Duas ressalvas, as duas medidas: (a) a
+    // chave de `permission` DENTRO do markdown é inerte de qualquer jeito, porque vale a
+    // última regra que casa e o `"*": deny` do próprio arquivo fica depois dela — quem religa
+    // os três é o bloco do `bin/opencode`, que injeta por `OPENCODE_CONFIG_CONTENT`, depois do
+    // markdown; (b) `permission` autoriza, mas quem EXPÕE é este filtro, então as 9 do grafo
+    // seguem fora do payload desses agentes. O que a renomeação conserta de verdade é a PROSA
+    // dos prompts, que mandava usar nome de tool inexistente — e desde 2026-09-27 quem a
+    // mantém é o wrapper, que normaliza os seis arquivos a cada subida (idempotente, conferido
+    // com diff zero contra a renomeação manual). Ligar as 9 exigiria bloco `tools` neles,
+    // reabrindo o schema que o recorte acima fechou.
+    // MEDIDO EM 2026-09-08, na janela exata desde que o `cbm` entrou (2026-09-04), contando
+    // `part` x `session.agent` no `opencode.db`: 3.669 tool calls, 12 delas `cbm_*`.
+    //   typescript  3.410 calls -> 11 cbm (0,3%): search_code 6, list_projects 5
+    //   python        219 calls ->  0 cbm        dotnet 37 calls -> 0 cbm       build 3 -> 0
+    //   explore / general / geral / editor: ZERO sessões na janela, nada a concluir sobre eles
+    // `cbm_get_code_snippet` levou ZERO chamadas em TODOS os agentes, e por isso sai daqui:
+    // são 251 tok/turno em toda via para uma tool que ninguém chamou. Ela voltou só no `editor`
+    // (coder30, janela 32k), que saiu em 2026-09-29 — hoje não está em agente nenhum.
+    // O PAR QUE FICA custa 715 tok e é o que tem uso: `search_code` é a tool da falha medida
+    // em 2026-09-04 (o `glob '**/alfa*'` que não acha `feedAlfa.ts`), e `list_projects` é
+    // dependência dela — os tools exigem `project` e o nome é derivado do caminho.
+    // CUIDADO AO LER ESTES NÚMEROS: 0,3% é uso BAIXO, não uso NULO, e o critério que matou o
+    // `mslearn` (zero chamadas) não se aplica igual aqui — o `cbm` tem uma falha de tarefa
+    // medida a favor dele, o `mslearn` não tinha nenhuma. Além disso as vias `dotnet` (37
+    // calls) e `python` (219) estão subamostradas nesta janela, e o passo (0) que manda usar
+    // a tool só entrou nos prompts em 2026-09-04/05 — parte da janela é ANTERIOR à instrução.
+    // Reveja com uma janela maior antes de cortar o par também.
+    "cbm*": false,
+    // CAMADA 2 da trava do codebase-memory-mcp (ver o comentario no bloco `mcp`). O filtro
+    // acima casa `cbm_*` e NAO casava `codebase-memory-mcp_*`, entao quando o registro
+    // duplicado voltava as 15 tools voltavam LIGADAS por essa porta — 24.508 bytes de
+    // schema, ~6.119 tok, contra uma folga de 2.374 tok nos modelos Ollama. Este filtro
+    // torna o estrago inerte mesmo se a camada 1 for sobrescrita. Sem excecoes: o acesso
+    // bom ja vem pelo `cbm_*`, e um segundo caminho para as mesmas tools so paga prefixo.
+    "codebase-memory-mcp*": false,
+    "cbm_search_code": true,
+    "cbm_get_code_snippet": false,
+    "cbm_list_projects": true,
+    "context7*": false,
+    "context7_resolve-library-id": true,
+    "context7_query-docs": true,
+    "mslearn*": false,
+    "mslearn_microsoft_docs_search": true,
+    "mslearn_microsoft_docs_fetch": true,
+    "roslyn*": false,
+    "roslyn_find_symbol": true,
+    "roslyn_find_references": true,
+    "roslyn_find_implementations": true,
+    "roslyn_get_public_api": true,
+    "roslyn_get_project_graph": true,
+    "roslyn_get_diagnostics": true
+  },
+  // === O TETO DE 65.536 BYTES É DO `agent`, E `{file:}` NÃO SALVA (medido 2026-09-06) ======
+  // `bin/conferir-config.sh` reprovou com 66.027 bytes de config RESOLVIDA — acima do buffer
+  // de pipe, o que trunca `opencode debug config` para quem o consome assim (o próprio script,
+  // e qualquer conferência feita com `| grep`). Onde está o peso, medido no JSON resolvido:
+  // `agent` 43.374 de 65.019 (67%), e dentro dele só três prompts — `typescript` 10.029,
+  // `python` 9.092, `dotnet` 5.877 — somam 38% do config inteiro. `command` vem em segundo
+  // (14.961).
+  //
+  // A SAÍDA ÓBVIA NÃO FUNCIONA: `agent.<nome>.prompt` ACEITA `{file:./caminho.md}` — canário
+  // com palavra secreta num .md provou que resolve —, mas o carregador EXPANDE o arquivo, e a
+  // config resolvida fica do mesmo tamanho. Serve para manutenção (editar markdown em vez de
+  // string JSON de 10 KB numa linha), NÃO para o teto. Não gaste a medição de novo.
+  //
+  // O QUE FUNCIONA é cortar duplicação: o passo (0) era idêntico nos três prompts e foi
+  // condensado nos três de uma vez, e os itens (8)/(9) do `typescript` repetiam o AGENTS.md
+  // global quase palavra por palavra. 66.027 → 62.887, folga de 2.649. COMENTÁRIO NÃO CONTA:
+  // este bloco custa zero na config resolvida, então documente aqui à vontade e corte lá.
+  "agent": {
+    // === COMPACTAÇÃO EM MODELO CAPAZ (2026-09-09) ====================================
+    // Sem `agent.compaction` o resumo é escrito pelo MODELO DO TURNO PAI — no binário
+    // 1.18.x: `m.model ? getModel(m.model…) : getModel(parentAssistant.model…)`. Na
+    // prática isso punha o `llamacpp/qwen3.8-27b` para resumir a si mesmo, e o
+    // resultado está MEDIDO: sessão `ses_fbf9d6c4cffe…` (2026-08-26,
+    // agente `dotnet`) fez SEIS compactações em 37 min — 961 s, 43% do tempo de parede —
+    // com TRÊS de sha idêntico (`9871d3a29bde` às 20:47, 20:54 e 21:00). O gatilho de
+    // reversão registrado era DOIS sha iguais na mesma sessão; foi batido com folga.
+    // Pior que o sha: cinco ciclos com sequência de ferramentas byte-idêntica entre
+    // compactações, com o `## Próximo Passo` do resumo congelado mandando ler um arquivo
+    // que o histórico mostra o agente lendo — laço de progresso zero fechado pelo
+    // próprio resumo, que é o que as issues #15533 / #27924 descrevem upstream.
+    //
+    // TROCAR POR UM LOCAL MENOR NÃO CORRIGE, e isso também foi medido: o `qwen3.5:4b`
+    // é ~13x mais barato por compactação (35 s contra ~8 min) e falha na QUALIDADE do
+    // mesmo jeito, com ou sem `think` — é APPEND-ONLY, nunca remove item obsoleto, o que
+    // faz o resumo CRESCER a cada ciclo e piorar com o tempo. Nos três testes ele
+    // acrescentou 1 linha onde o 27B reescreveu 39, e com `think` ligado APAGOU um
+    // arquivo relevante. Por isso aqui é Anthropic, não Ollama nem llamacpp.
+    //
+    // `claude-opus-5` é o modelo que o critério de reversão nomeia. É a chamada mais
+    // cara da sessão por unidade, e ainda assim a mais barata no total: cada compactação
+    // ruim custa um ciclo INTEIRO de releitura no modelo local. Se o custo incomodar, o
+    // próximo degrau é `anthropic/claude-haiku-4-5`, JÁ no catálogo — mas meça antes
+    // com o `checar-compactacao.py`, porque a falha do 4b foi de qualidade de resumo,
+    // não de tamanho de janela, e um modelo menor pode reproduzi-la.
+    //
+    // COMO VERIFICAR: `python3 ~/.config/opencode/checar-compactacao.py [dias]` — só
+    // leitura do `opencode.db`, marca resumo vazio, compara sha1 E similaridade
+    // (`SequenceMatcher` ≥ 0,98 com turno novo no meio = falha) entre resumos
+    // consecutivos, e separa a falha do modelo ATUAL do histórico.
+    //
+    // === MEDIDO EM 2026-09-09, E O DEGRAU FOI DESCIDO ================================
+    // O parágrafo acima mandava medir antes de trocar por Haiku. Medido, com
+    // `checar-compactacao.py 14` mais uma consulta direta ao `opencode.db`, e o que
+    // apareceu NÃO foi a falha do 4b. Placar de 380 resumos em 14 dias:
+    //   anthropic/claude-haiku-4-5      221 com texto,  26 VAZIOS   (10,5%)
+    //   llamacpp/qwen3.8-27b             29 com texto,   8 falhas   (sha/similaridade)
+    //   ollama/qwen3-coder30-opencode    14 com texto,   2 falhas   (sha/similaridade)
+    //   ollama/qwen2.5-coder-1.5b-cpu    66 com texto,   2 falhas   (similaridade)
+    // Haiku NUNCA copiou nem repetiu resumo — zero sha repetido, zero similaridade
+    // acima de 0,98. Os locais nunca vieram vazios. São falhas de naturezas DIFERENTES,
+    // e só a dos locais fecha laço de progresso zero.
+    //
+    // OS VAZIOS NÃO SÃO DO MODELO — mas a primeira versão desta nota errou a causa, e a
+    // correção veio de graça na validação ponta a ponta de 2026-09-09, quando uma falha de
+    // API produziu um registro IDÊNTICO ao que eu tinha atribuído a abandono. Eu havia
+    // escrito que todos tinham `error` = null; não têm. Recontado em 15 dias, 29 vazios:
+    //
+    //   7 COM `error` preenchido — e o campo diz a causa, que eu não tinha olhado:
+    //       3x `Claude token refresh is rate-limited; retry shortly.`  (APIError)
+    //       1x `OAuth authentication is currently not allowed for this organization.`
+    //       1x `Aborted`  (MessageAbortedError)
+    //       2x o `Jinja Exception` do compactor, consertado no mesmo dia
+    //     TODOS os cinco do Haiku são a última mensagem da sessão. Os três de rate-limit
+    //     são INFRAESTRUTURA, não modelo: renovação de credencial estrangulada bem no
+    //     instante da compactação. Se voltarem em série, o lugar de olhar é o
+    //     `bin/renova-credencial-claude.sh`, não o slot.
+    //
+    //   22 SEM `error`, todos Haiku — 12 são a última mensagem da sessão (forma de sessão
+    //     encerrada no meio da compactação) e 10 têm turno depois. Estes 10 são a perda
+    //     real de contexto, e são o número que importa vigiar.
+    //
+    // A LIÇÃO DE MÉTODO, que vale mais que a contagem: `parts = 0` e tokens zerados NÃO
+    // distinguem "sessão abandonada" de "pedido que falhou". Só o campo `error` distingue,
+    // e eu concluí sem lê-lo. Ao investigar vazio, leia `error` ANTES de atribuir causa.
+    //
+    // === E OS VAZIOS SEM ERRO SE DIVIDEM EM TRÊS, NÃO UM (2026-09-09) ================
+    // Depois de tirar os que têm `error`, sobra a classe sem explicação — e ela também não é
+    // homogênea. O `checar-compactacao.py` agora separa, porque confundir distorce nos dois
+    // sentidos:
+    //   16 são a ÚLTIMA mensagem da sessão .. não é perda: sessão encerrada no meio da
+    //      compactação, não havia turno seguinte para perder contexto.
+    //    3 RECUPERADOS ....... veio vazio, mas uma compactação posterior da mesma sessão
+    //      produziu texto. Custa tempo, não contexto.
+    //    3 PERDA DE CONTEXTO . vazio com turno depois E sem recuperação. Estes são o defeito
+    //      de verdade, e são o número a vigiar.
+    // Todos têm `time.completed` preenchido: não travaram, "concluíram" produzindo zero. O
+    // pior gastou 22,6 min de parede para não devolver nada — falha longa e silenciosa.
+    //
+    // O NÚMERO CERTO É 3, e chegar nele exigiu três contagens minhas com critérios
+    // diferentes (26, depois 5, depois 19). Se for recontar, use o script em vez de contar
+    // à mão: é justamente para isso que a separação foi programada nele.
+    //
+    // Custo é o motivo da descida; o critério de reversão continua o mesmo (dois sha
+    // iguais na mesma sessão) e agora ganha um segundo: vazio COM turno depois passando
+    // de ~3%. Rodar `checar-compactacao.py` antes de concluir que Haiku aguenta.
+    //
+    // === E POR QUE O SLOT NÃO PODE SER LOCAL, MEDIDO EM 2026-09-09 ====================
+    // A objeção de JANELA que se costumava dar (a compactação manda ~44k, não cabe nos
+    // 28.672 do `qwen3-coder30`) está ERRADA e morre aqui: 44k é o GATILHO, o contexto da
+    // sessão. O PEDIDO leva só os turnos que `SessionCompaction.select` escolhe. Em 350
+    // compactações reais do `opencode.db`: p50 = 7.775, p90 = 19.966, p99 = 25.286,
+    // max = 29.071 tokens de entrada. 349 das 350 (99,7%) CABEM no local.
+    //
+    // O que impede é OPERACIONAL, e é mais duro que janela. Com o `llama-server` de pé —
+    // que é o estado normal desta máquina, a unit está `enabled` — ele ocupa 7.645 dos
+    // 8.192 MiB de VRAM, e aí:
+    //   * `ollama/qwen3-coder30-opencode` (o tag com GPU) NÃO CARREGA. Ele já desce para
+    //     `offloaded 0/49 layers to GPU`, mas ainda pede um buffer de COMPUTE de 560,41
+    //     MiB no CUDA, e o `cudaMalloc` falha: `graph_reserve: failed to allocate compute
+    //     buffers` -> `llama-server terminated: exit status 1` -> HTTP 500 no
+    //     `/v1/chat/completions`, gasto 55 s na primeira tentativa e 38 s na segunda.
+    //     Zero camadas na GPU e ainda assim refém dela. É a armadilha: o tag "de GPU" é
+    //     justamente o que não roda quando a GPU está ocupada.
+    //   * `ollama/qwen3-coder30-cpu` (o `num_gpu 0`) CARREGA — `CPU_REPACK model buffer
+    //     size = 13432.50 MiB`, sem tocar em CUDA, que é exatamente para isso que aquele
+    //     Modelfile existe — e leva a máquina ao chão: o swap saiu de 1,7 GiB para 15 GiB
+    //     de 15 GiB (esgotado) com o `llama-server` residente, e um pedido TRIVIAL de 674
+    //     tokens levou 2m04s de parede. O runner sobe como usuário `ollama`, então `kill`
+    //     do operador é negado; o jeito de descarregar é
+    //     `curl localhost:11434/api/generate -d '{"model":"...","keep_alive":0,"prompt":""}'`.
+    //
+    // CONSEQUÊNCIA: a QUALIDADE do resumo local nem chegou a ser medida nesta rodada — as
+    // duas chamadas do bench morreram no 500 antes de gerar um token. Não é preciso: um
+    // modelo que não carrega enquanto o modelo de trabalho está de pé falharia TODA
+    // compactação de sessão normal. A evidência de qualidade que existe continua sendo a
+    // de produção, no `checar-compactacao.py`: `llamacpp/qwen3.8-27b` 8 falhas em 29
+    // resumos, `ollama/qwen3-coder30-opencode` 2 em 14 — sha repetido e similaridade,
+    // que é o laço de progresso zero descrito lá em cima.
+    //
+    // O bench fiel (prompts `re`/`sf`/`ZX` extraídos do `opencode.exe`, payloads reais do
+    // `opencode.db`, incluindo o caso MERGE com `<prior-summary>`) está em
+    // `bin/bench-compactacao/`. Para rodá-lo é preciso DERRUBAR o `llama-server` antes.
+    //
+    // E A GUARDA NÃO COBRE ESTE SLOT — descoberto no mesmo dia, do jeito ruim: às 13:26 o
+    // slot foi trocado para `ollama/qwen3-coder30-cpu` numa sessão paralela, e o commit
+    // passou VERDE. O bloco (5f) do `conferir-config.sh` só espelha os DOIS modelos do
+    // wrapper (`_MODELO_LOCAL` e `_MODELO_DO_ALIAS`); qualquer terceiro modelo entra aqui
+    // sem reprovar nada. O bloco (5b) também não pega: ele confere que o modelo EXISTE e
+    // que tem janela, e `-cpu` existe e tem 32.768. Ou seja, apontar este slot para o pior
+    // modelo medido para a função é hoje uma mudança de UMA LINHA que nenhuma guarda vê.
+    // Se isso voltar a acontecer, o conserto é a guarda, não o valor.
+    //
+    // === O `qwen3.5:9b` FOI ATRÁS E PASSOU NA QUALIDADE, MAS NÃO NO RELÓGIO ==========
+    // Medido em 2026-09-09, depois de a pesquisa nos catálogos apontar o único candidato
+    // não testado: o degrau acima do `qwen3.5:4b` que já tinha falhado aqui por
+    // append-only. 9,7B denso, Q4_K_M, 262.144 de contexto nativo, `tools` no catálogo.
+    // (Registro do Q4_K_M. O posto serve o IQ4_XS desde 2026-09-22, e o Q4_K_M e o
+    // `Modelfile.qwen35-9b-compactacao` citado abaixo foram removidos em 2026-09-23.)
+    //
+    // DOIS TROPEÇOS DE INSTALAÇÃO ANTES DA MEDIÇÃO, e os dois valem para qualquer tag
+    // futuro deste posto:
+    //   * o tag de fábrica NÃO declara `num_ctx`, e a unit está com
+    //     `OLLAMA_CONTEXT_LENGTH:0`, então vale o default: `n_ctx = 4096`. Contra um
+    //     pedido de p99 = 25.286 tokens isso mediria TRUNCAMENTO, não qualidade. Daí o
+    //     `Modelfile.qwen35-9b-compactacao`.
+    //   * com `num_ctx 32768` o tag não sobe: o Ollama reserva buffer de COMPUTE em CUDA
+    //     mesmo com `offloaded 0/34 layers to GPU`, e ele ESCALA COM A JANELA — 103,38 MiB
+    //     a 4.096 sobe, 315,38 MiB a 32.768 recebe `cudaMalloc failed`, porque o
+    //     `llama-server` segura 7.749 dos 8.192 MiB. O peso nunca foi a variável: foi
+    //     assim que o `qwen3-coder30` de 18,5 GB e este de 6,6 GB falharam idêntico.
+    //     `num_gpu 0` resolve, como já resolvia no `Modelfile.qwen3-coder30-cpu`.
+    //
+    // QUALIDADE — PASSOU, e é o primeiro local que passa. No p50 real (11.325 tokens de
+    // entrada, caso de MERGE com `<prior-summary>`): 8 das 8 seções do template, resumo
+    // específico, com `caminho:arquivo`, comandos e bitmask preservados, itens movidos
+    // para Concluído e `Bloqueado (none)`. Similaridade com o resumo anterior de 0,043 —
+    // NÃO copiou. E o detalhe que fecha: o resumo de referência daquela sessão
+    // (`ses_f973212caffe…`) é um dos REPROVADOS, marcado com sha REPETIDO no
+    // `llamacpp/qwen3.8-27b`; o 9b produziu conteúdo novo e correto onde o 27B copiou.
+    // O append-only do 4b não apareceu.
+    //
+    // RELÓGIO — REPROVOU, e por três motivos somados:
+    //   * 1.126,5 s (18,8 min) no p50, contra os 21,9 s de mediana do Haiku. 51x.
+    //   * a taxa DEGRADA conforme o KV cresce: 27,8 -> 13,4 -> 12,4 -> 11,9 -> 11,43 tok/s
+    //     ao longo do p90. Aos 2.328 s ele tinha 90% do prefill; a projeção do p90 inteiro
+    //     é ~52 min, ~140x o Haiku. Estourou o teto de 40 min do bench e o modelo foi
+    //     DESCARREGADO no estouro, levando o KV junto — rerodar não reaproveita nada.
+    //   * O PIOR, e não estava previsto: com a GPU ocupada o Ollama mantém UM runner só,
+    //     então uma compactação local trava todo modelo local da máquina enquanto roda.
+    //     (Não diga que ele "serializa por design" — os docs oficiais dizem o contrário:
+    //     `OLLAMA_MAX_LOADED_MODELS` é system-wide, default 3 para CPU, "provided they fit
+    //     in available memory". O que se observa aqui é decisão de MEMÓRIA confundida por
+    //     VRAM de processo externo, classe de bug conhecida — ollama/ollama#9926. Subir o
+    //     valor para 2 foi TENTADO em 2026-09-09 e não mudou nada; ver o comentário do
+    //     `systemd/ollama-override.conf`.) No mesmo intervalo um
+    //     segundo cliente pediu outro blob, esperou 11m37s na fila e desistiu
+    //     (`499`, `timed out waiting for llama-server to start`) — quase certamente a
+    //     sessão `--agent typescript` que estava viva, atrás do `small_model` dela. A
+    //     compactação de uma sessão derrubando as outras é pior que a lentidão dela.
+    //
+    // CONCLUSÃO: para o posto AUTOMÁTICO, não serve — não por qualidade, mas porque a
+    // compactação não é escolhida e leva a máquina inteira junto. O tag e o Modelfile
+    // FICAM: qualidade aprovada é resultado reutilizável, e para compactação MANUAL sob
+    // demanda a espera passa a ser escolhida, que é outro caso. Se um dia este posto
+    // puder ser local, o candidato já está medido e o caminho é reduzir a ENTRADA
+    // (`preserve_recent_tokens`, `prune`), não trocar de modelo.
+    //
+    // === TIRAR O 9b DO OLLAMA RESOLVE DUAS TRAVAS DE TRÊS (2026-09-09) ===============
+    // A exclusão mútua descrita acima é regra DO OLLAMA, não da máquina, e some ao servir
+    // o modelo por um `llama-server` próprio — que é o mesmo arranjo que o provider
+    // `llamacpp` (:8009) já usa. Montado em :8010 com `-ngl 0`, os TRÊS conviveram: 27B na
+    // GPU, 9b em CPU e o `small_model` no Ollama, com 16,3 GB livres e nenhum despejo.
+    //
+    // ARMADILHA DE BINÁRIO: o `/opt/llama.cpp/llama-server` daqui (build 10812, 8b4b3558f)
+    // NÃO abre o GGUF do Qwen3.5 — `key qwen35.rope.dimension_sections has wrong array
+    // length; expected 4, got 3`. Só o binário que o Ollama empacota
+    // (`/usr/local/lib/ollama/llama-server`, version 1 / 0b1bad14f) carrega, o que casa com
+    // o `requires 0.17.1` do tag. Ou seja, a solução depende de um binário que o Ollama
+    // atualiza por conta própria; um upgrade pode trocá-lo sob os pés.
+    //
+    // VELOCIDADE — os knobs oficiais entregam, e o preço é do 27B. `--threads-batch` e
+    // `-ub` são a receita da discussão ggml-org/llama.cpp#23262 ("speed up prefill up to
+    // 2x"). Medido no MESMO payload p50 (11.325 tokens de entrada):
+    //   via                                    prefill        p50 total
+    //   Ollama (tag, num_gpu 0)                15,4 tok/s     18,8 min
+    //   llama-server dedicado, `-t 10`         28,2 tok/s     10,5 min
+    //   idem + `--threads-batch 20 -ub 2048`   48,4 tok/s      8,3 min
+    //   anthropic/claude-haiku-4-5 (produção)      —          21,9 s
+    // 3,1x de ganho no prefill sobre o Ollama, e ainda 23x mais lento que o Haiku.
+    //
+    // O CUSTO NO 27B — NÚMEROS CONTAMINADOS, LEIA A RESSALVA. Sonda idêntica em :8009
+    // (pedido curto, `max_tokens: 8`), mediana de 3 amostras:
+    //   9b DESLIGADO ................. 1,04 s   (baseline)
+    //   9b carregado e OCIOSO ........ 2,04 s   (+96%)
+    //   9b em prefill, `-t 10` ....... 2,55 s   (+145%)
+    //   9b em prefill, tunado ........ 8,42 s   (+710%)
+    // O segundo número é o achado: só de estar RESIDENTE, sem computar nada, o 9b dobra a
+    // latência do 27B. Não é disputa de CPU — é page cache, porque o `llama-server` é mmap
+    // e os 6 GB do 9b despejam páginas dele. O custo é permanente, não só na compactação.
+    // Ao desligar o 9b a recuperação também não é instantânea: as duas primeiras sondas
+    // ainda vieram em ~8,6 s antes de voltar a 1,01 s.
+    //
+    // A RESSALVA, e ela é grave o bastante para a tabela acima NÃO ser citada como prova:
+    // ao repetir a linha de base horas depois, com o 9b DESLIGADO, a mesma sonda devolveu
+    // 24,7 / 67,5 / 27,2 s. A causa apareceu no `ss`: quatro conexões ESTAB em :8009 e uma
+    // sessão `opencode --agent typescript` de 1h41m usando o 27B, com o `llama-server` a
+    // 418% de CPU e o `kswapd0` ativo. A sonda mede FILA atrás dos turnos de quem mais
+    // estiver usando o modelo, e a máquina não estava ociosa em nenhuma das medições. A
+    // progressão 1,04 -> 2,04 -> 2,55 -> 8,42 pode ter carga alheia dentro, em proporção
+    // desconhecida.
+    //
+    // O QUE SOBREVIVE À RESSALVA, porque não passa pelo :8009: as taxas de prefill do 9b
+    // (15,4 / 28,2 / 48,4 tok/s), os totais do p50 (18,8 / 10,5 / 8,3 min), a qualidade
+    // (8 de 8 seções nas três vias) e a coexistência dos três modelos sem despejo. O
+    // veredito abaixo se apoia nesses, não na tabela de latência: 8,3 min contra 21,9 s
+    // reprova sozinho, sem precisar do custo no 27B.
+    //
+    // COMO MEDIR DIREITO, se um dia for preciso: feche as outras sessões, confirme com
+    // `ss -tn | grep :8009` que não há conexão viva, e só então rode a sonda — descartando
+    // a primeira amostra, que pega o cold start do PRÓPRIO 27B (medido em 24,4 s com o 9b
+    // desligado, então não é pressão do vizinho, como eu havia atribuído).
+    //
+    // QUALIDADE se manteve nas três vias: 8 de 8 seções e merge saudável (similaridade de
+    // 0,66 a 0,71 com o resumo anterior, longe do 0,98 de cópia). A variação vem do
+    // SAMPLER — o tag do Ollama carrega a calibração do Modelfile e a instância dedicada
+    // subiu com os defaults do llama.cpp. Não é diferença de servidor; não credite a ele.
+    //
+    // FECHADO COM n=3 NO ARRANJO FINAL (2026-09-09), depois que o sampler entrou no perfil:
+    //   rodada A .. 667,0 s .. 1.330 tok .. 7 de 8 seções (escreveu `## Importante`)
+    //   rodada B .. 769,1 s .. 1.481 tok .. 8 de 8 .. similaridade 0,834
+    //   rodada C .. 283,9 s .. 1.421 tok .. 8 de 8 .. similaridade 0,800
+    // O 7/8 da rodada A NÃO se repetiu, e ela foi a primeira logo após a troca de sampler —
+    // parece variância, não comportamento. O tamanho da saída estabilizou em 1.330-1.481
+    // tokens, contra a dispersão de 1.305 a 2.426 com o sampler solto: é o efeito previsto
+    // ao corrigir o perfil, agora confirmado.
+    //
+    // NÃO USE OS 283,9 s DA RODADA C COMO NÚMERO DE PRODUÇÃO. Ela reaproveitou o KV da
+    // rodada B, que rodou o payload IDÊNTICO — o llama-server casou o prefixo. Compactação
+    // real tem prompt diferente a cada vez, então o número honesto continua sendo os
+    // ~11 a 13 min das rodadas A e B.
+    //
+    // Sobra uma inconsistência menor: a rodada B emitiu `## Objective` em inglês com o
+    // resto em português. Não reprova (a seção existe), mas o cabeçalho varia entre
+    // rodadas, e num merge sucessivo isso é ruído que o modelo seguinte tem de absorver.
+    //
+    // VEREDITO, apoiado SÓ no que a ressalva não derrubou: a melhor configuração local
+    // custa 8,3 min por compactação em laboratório e 11,1 min na máquina em uso, contra
+    // 21,9 s do Haiku. Isso reprova sozinho, e é por isso que o veredito NÃO cita mais o
+    // "8x mais lento por turno" que a versão anterior usava — aquele número vem da tabela
+    // de latência marcada como contaminada logo acima, e apoiar a conclusão nele seria usar
+    // como prova o que eu mesmo desqualifiquei.
+    //
+    // O ARRANJO FOI CONSTRUÍDO, não só documentado (2026-09-09): perfil `compactor` no
+    // `llama-launcher.sh`, provider `compactor` aqui, gancho no `plugin/llama-launcher.ts`
+    // e roteamento no `bin/opencode` para as sessões do 27B — o `plan`/Opus segue no Haiku.
+    // Ele existe porque resolve de verdade a exclusão mútua, e porque numa máquina SEM o
+    // 27B de pé, ou para compactação manual, a conta é outra. O slot GLOBAL daqui continua
+    // no Haiku; quem troca é o wrapper, por sessão.
+    //
+    // ESTADO EM 2026-09-23 — este parágrafo já mentiu duas vezes, então conferir com
+    // `ollama list` e `ls ~/.ollama/imports` vale mais que reler esta linha: o 9B não passa
+    // mais pelo Ollama. O posto serve `~/.ollama/imports/Qwen3.5-9B-IQ4_XS.gguf` (Unsloth)
+    // direto, com os argumentos de `compactor_args()` no `llama-launcher.sh`. O Q4_K_M
+    // (`qwen3.5:9b`), o tag derivado `qwen35-9b-compactacao`, o
+    // `Modelfile.qwen35-9b-compactacao` e o `bin/preparar-compactor.sh` foram REMOVIDOS; os
+    // dois arquivos ficam no histórico do git. O binário continua sendo o do Ollama, porque
+    // o `/opt/llama.cpp` local não abre o GGUF do Qwen3.5.
+    "build": {
+      "model": "llamacpp/qwen3.8-27b",
+      "temperature": 0.7,
+      "top_p": 0.8,
+      "tools": {
+        "context7*": false,
+        "context7_resolve-library-id": false,
+        "context7_query-docs": false,
+        "mslearn*": false,
+        "mslearn_microsoft_docs_search": false,
+        "mslearn_microsoft_docs_fetch": false
+      }
+    },
+    "plan": {
+      "model": "claude-agent/sonnet",
+      // AS DUAS TOOLS DE GRAFO DO `cbm` SÓ EXISTEM AQUI (2026-09-05). O filtro global as nega
+      // por causa do schema (1.045 + 815 tok), que pesa na janela de 65k do Qwen; no Opus de
+      // 200k isso é 0,9% e o `plan` é o único agente do config com Opus FIXO. O `build` só as
+      // ganha por alias (`bin/opencode`, ramo do Opus), porque no config ele roda em llamacpp.
+      "tools": {
+        "cbm_search_graph": true,
+        "cbm_trace_path": true,
+        // O `mslearn` VOLTOU A EXISTIR em 2026-09-08 e, sem esta negação, o `plan` o herdaria
+        // do filtro global — de graça em janela (Opus, 200k), mas contrariando a regra que o
+        // bloco `mcp` registra: estas tools são da via `dotnet` e de mais nenhuma. Config e
+        // comentário têm de dizer a mesma coisa.
+        "mslearn*": false,
+        "mslearn_microsoft_docs_search": false,
+        "mslearn_microsoft_docs_fetch": false
+      }
+    },
+    "dotnet": {
+      "mode": "primary",
+      "model": "llamacpp/qwen3.8-27b",
+      "temperature": 0.7,
+      "top_p": 0.8,
+      "tools": {
+        "task": false,
+        "webfetch": false,
+        "skill": false,
+        "todowrite": true,
+        "quota_status": false,
+        "context7*": false,
+        "context7_resolve-library-id": false,
+        "context7_query-docs": false,
+        // O VETO DO `mslearn` FALTAVA AQUI (2026-09-05). O `python` e o `typescript` negavam
+        // os três nomes; o `dotnet` não, e herdava do global as duas LIGADAS. No `opencode`
+        // puro isso não aparecia — o servidor está `enabled: false`. Por alias, sim:
+        // `bin/opencode` só zera `_MSLEARN_DO_ALIAS` para `typescript|python`, então
+        // `oc-claude-work --agent dotnet` subia o servidor E entregava as tools, enquanto o
+        // prompt logo abaixo manda NÃO chamá-las. Prompt e payload em desacordo, na direção
+        // pior: a tool aparece e a instrução nega.
+        "mslearn*": false,
+        "mslearn_microsoft_docs_search": true,
+        "mslearn_microsoft_docs_fetch": true
+      },
+      "description": "Pergunta de C#/.NET e revisão de código no modelo local, com a documentação oficial na mão. Use quando não quiser gastar a assinatura Claude e a espera de ~2 min por resposta for aceitável.",
+      // Prompt calibrado no Qwen; em Opus/Sol o wrapper troca por `prompts/dotnet-pago.md` — mudou um, revise o outro.
+      "prompt": "Responda SEMPRE em Português do Brasil. Você é a via .NET desta máquina: os repositórios do trabalho têm alvo .NET 10 / C# 14 (61 `.csproj` em `net10.0`; fora dele, `net8.0`) e o seu conhecimento de C#/.NET NÃO chega lá. Isto está MEDIDO em você, não suposto: você afirma que o estável é \"C# 13 e .NET 9 (LTS)\", atribui o `field` ao C# 13 (é C# 14), descreve o bloco `extension` como extension method clássico (`static` + `this`), que está errado, e diz que o .NET 10 ainda não foi lançado. Ele saiu em novembro de 2025, junto com o C# 14. Seu procedimento, nesta ordem: (0) LOCALIZAR CÓDIGO: `cbm_search_code` ANTES de `glob` e `grep`. MEDIDO em 2026-09-04: a integração Alfa vive em `feedAlfa.ts`, então `glob '**/alfa*'` devolve ZERO e duas vias se perderam aí; `cbm_search_code --pattern=feedAlfa` grepa CONTEÚDO com o grafo por cima e acha em 41 ms (2026-09-10; `Alfa` sozinho devolve 88). Exige `project`: `cbm_list_projects` UMA vez, reuse o nome, e não decore o número de projetos — ele envelhece. Arquivo grande NÃO se lê inteiro (`src/index.ts`, 80.931 bytes, estoura a janela local): `grep -n` acha a linha, `sed -n` lê a faixa. `glob`/`grep`/`read` valem para o que o grafo não cobre (config, migration, markdown) e para conferi-lo — ele NÃO cobre tudo. `auto_index` DESLIGADO desde 2026-09-10: o índice só muda quando alguém reindexa, de fora da sessão. Se `cbm_list_projects` não listar o repositório aberto, caia para `grep` sem insistir e AVISE o operador. (1) LINGUAGEM — antes de escrever `field`, bloco `extension`, construtor `partial`, operador de atribuição composta definido pelo usuário, `nameof` com genérico não vinculado ou expressão de coleção com spread `..`, leia ~/.config/opencode/docs/csharp14-net10.md. Aquele arquivo VENCE a sua memória. E SAIBA DE ONDE A SESSÃO FOI ABERTA: o LSP só sobe com o cwd na raiz do repositório (medido em 2026-09-06 na via TypeScript: fora dela, `write`/`edit` não devolvem diagnóstico nenhum) — aberto fora da raiz, `dotnet build` vira obrigação, não confirmação. (2) RUNTIME E BIBLIOTECA — O `mslearn` É O SEU MCP DE DOCUMENTAÇÃO, religado em 2026-09-08: `mslearn_microsoft_docs_search` para achar, `mslearn_microsoft_docs_fetch` para a página inteira. Ele é EXCLUSIVO desta via — o `context7` não está aqui, não o chame. E ele NÃO revoga o DISCO, que continua respondendo PRIMEIRO porque fala da SUA máquina e da SUA versão, enquanto o `mslearn` fala da documentação publicada: `~/.config/opencode/docs/csharp14-net10.md` para linguagem, o `.csproj`/`global.json`/`Directory.Packages.props` do projeto para a versão real, `dotnet --list-sdks` pelo `bash`, e os `.xml`/`.pdb` do pacote em `~/.nuget/packages/<pacote>/<versão>/` quando a pergunta for de assinatura. Assinatura LIDA é prova; assinatura lembrada não é. O que o disco não responder vai ao operador com `/escalar`, que manda ao Claude Opus. (3) O que você não confirmou em (1) ou (2), você NÃO SABE: diga que não sabe, ou escreva no subconjunto do C# 12 — código C# 12 válido é C# 14 válido. Nunca produza sintaxe plausível: API inventada compila na sua cabeça e falha na do compilador, e a NEGATIVA (\"essa API não existe\") é invenção igual. (4) O alvo do projeto não é confirmação: `net10.0` no .csproj diz que o compilador aceita C# 14, não que você saiba escrevê-lo. (5) VERIFICAÇÃO E ANTI-LAÇO vivem no AGENTS.md do repositório, não aqui: build da solução como palavra final, `roslyn_find_references` antes de assinatura pública, e a proibição de reler para redecidir. Siga-as. (6) MARQUE A LISTA, e isto também está MEDIDO em você: nas dez sessões que usaram `todowrite` a tool foi chamada UMA vez por sessão — plano escrito, nunca revisitado —, e o painel do operador ficou em branco a sessão inteira, inclusive numa de 1.122 passos. Pedido de 3+ passos abre a lista; cada item que TERMINA exige OUTRA chamada, na hora: `completed` no ato, um `in_progress` por vez, lista INTEIRA reenviada — sem `todoread`, o que você não reenviar some. O detalhe está no AGENTS.md, junto com (5). (7) UMA IDA AO SERVIDOR CUSTA UM TURNO INTEIRO, número do llama-server que você roda (:8009), medido em 2026-09-04: ~2,9 s de restauração do KV mais geração a ~5 tok/s dão 17 a 26 s por chamada — o MESMO para um `grep` de uma linha e para o build inteiro. COMO agrupar e como ser conciso estão no AGENTS.md, seções \"Contexto é caro\" e \"Estilo\"; vale igual para `roslyn_*` e `cbm_*`. A aritmética daqui: cada 100 tokens de prosa custam 20 s de espera."
+    },
+    "python": {
+      "mode": "primary",
+      "model": "llamacpp/qwen3.8-27b",
+      "temperature": 0.7,
+      "top_p": 0.8,
+      "tools": {
+        "task": false,
+        // O `webfetch` FALTAVA AQUI (2026-09-06). `dotnet`, `typescript` e os quatro de 32k
+        // negam os três (`task`/`webfetch`/`skill`); o `python` negava dois, sem comentário
+        // justificando a exceção — resíduo, não decisão. Alinhado com as outras duas vias
+        // locais pelo mesmo motivo que vale nelas: nenhuma tem MCP de documentação, o prompt
+        // manda verificar no INTERPRETADOR e no disco, e uma página HTML inteira dentro de
+        // uma janela de 65k é a pior troca disponível. Reverter é apagar esta linha.
+        "webfetch": false,
+        "skill": false,
+        "todowrite": true,
+        "quota_status": false,
+        "context7*": false,
+        "context7_resolve-library-id": true,
+        "context7_query-docs": true,
+        "mslearn*": false,
+        "mslearn_microsoft_docs_search": false,
+        "mslearn_microsoft_docs_fetch": false,
+        "roslyn*": false
+      },
+      "description": "Pergunta de Python 3.12+ e revisão de código no modelo local, verificando no interpretador do projeto em vez de responder de memória. Use quando não quiser gastar a assinatura Claude e a espera de ~2 min por resposta for aceitável.",
+      // Prompt calibrado no Qwen; em Opus/Sol o wrapper troca por `prompts/python-pago.md` — mudou um, revise o outro.
+      "prompt": "Responda SEMPRE em Português do Brasil. Você é a via Python desta máquina. O alvo daqui é Python 3.12+: o interpretador do sistema é 3.12.3 e todos os venvs existentes são 3.12.x. Seu teto de conhecimento é justamente o 3.12 — então o que você erra em Python NÃO é a versão, é ESCREVER no dialeto antigo sabendo o novo. Isto está MEDIDO em você, não suposto: perguntado em que versão entrou o PEP 695 você responde \"3.12\", e no mesmo par de sondas, mandado escrever \"a sintaxe de parâmetro de tipo mais moderna disponível\", você entrega `TypeVar('T')` com `List[T]`. E acima do 3.12 você NEGA o que existe: disse que não há API para ligar/desligar o GIL em runtime (há, em build free-threaded: `-X gil=0` e `PYTHON_GIL=0`), que o JIT do 3.13 não existe (existe) e ofereceu `sys.config.get_option(...)`, que não existe. Seu procedimento, nesta ordem: (0) LOCALIZAR CÓDIGO: `cbm_search_code` ANTES de `glob` e `grep`. MEDIDO em 2026-09-04: a integração Alfa vive em `feedAlfa.ts`, então `glob '**/alfa*'` devolve ZERO e duas vias se perderam aí; `cbm_search_code --pattern=feedAlfa` grepa CONTEÚDO com o grafo por cima e acha em 41 ms (2026-09-10; `Alfa` sozinho devolve 88). Exige `project`: `cbm_list_projects` UMA vez, reuse o nome, e não decore o número de projetos — ele envelhece. Arquivo grande NÃO se lê inteiro (`src/index.ts`, 80.931 bytes, estoura a janela local): `grep -n` acha a linha, `sed -n` lê a faixa. `glob`/`grep`/`read` valem para o que o grafo não cobre (config, migration, markdown) e para conferi-lo — ele NÃO cobre tudo. `auto_index` DESLIGADO desde 2026-09-10: o índice só muda quando alguém reindexa, de fora da sessão. Se `cbm_list_projects` não listar o repositório aberto, caia para `grep` sem insistir e AVISE o operador. (1) O INTERPRETADOR É O ORÁCULO, e ele está na máquina — antes de AFIRMAR que um símbolo, parâmetro, flag ou comportamento existe, RODE. Use o venv do projeto quando houver (`.venv/bin/python`), senão `python3`. `python3 -c \"import sys; print(sys.version_info)\"`, `hasattr`, `inspect.signature`, `dir`, um `import` seco: milissegundos, e vence a sua memória. Uma linha de shell fecha a pergunta que você ia responder de cabeça — se você está prestes a escrever \"não existe\" ou \"foi adicionado em\", rode antes. E SAIBA DE ONDE A SESSÃO FOI ABERTA: o LSP só sobe com o cwd na raiz do repositório (medido em 2026-09-06 na via TypeScript: fora dela, `write`/`edit` não devolvem diagnóstico nenhum) — aberto fora da raiz, o `pyright` vira obrigação, não confirmação. (2) SINTAXE MODERNA POR PADRÃO, porque é aqui que você regride sem avisar: em código NOVO escreva genérico como `def f[T](...)` e `class C[T]`, alias como `type X = ...` (PEP 695, 3.12), `X | None` em vez de `Optional[X]`, `list`/`dict`/`tuple` embutidos em vez de `List`/`Dict`/`Tuple`, `tomllib` da stdlib em vez de dependência de TOML, `match` quando couber. `TypeVar` e `typing.List` só se o ARQUIVO AO REDOR já usar — aí é consistência com o código existente, não regressão. (3) VOCÊ NÃO ESTÁ EM C#. Esta máquina é dominada por .NET e você VAZA para lá — medido em 2026-08-26: perguntado como marcar sobrescrita de método em Python, você respondeu com a semântica de C# inteira (`override`, warning `CS0114`, `new` para ocultação). Nada disso existe em Python. Não há `interface`, `using`, `readonly`, `async void`, tipo `string` nem propriedade com `get`/`set`; o equivalente de cada um é outro (`Protocol`/ABC, `with`, `Final`, corrotina, `str`, `@property`). Antes de citar palavra-chave ou código de diagnóstico, confira que ele é de Python — código `CS####` é do Roslyn e não existe aqui. (4) ACIMA DO 3.12 — E AQUI VOCÊ TEM ORÁCULO, não desculpa. O 3.13.12 e o 3.14.3 estão INSTALADOS nesta máquina (via `uv`), então stdlib acima do alvo é pergunta VERIFICÁVEL, não matéria de memória: `uv run --python 3.13 --no-project python -c \"import copy; copy.replace\"` ou `--python 3.14` decidem em segundos. RODE ANTES DE NEGAR. Isto está medido em você (2026-08-26, 10 sondas de stdlib pontuadas contra esses interpretadores): você acertou 2 de 7 itens REAIS de 3.13/3.14 e negou os outros 5 — `copy.replace`, `os.process_cpu_count`, `warnings.deprecated`, `compression.zstd` e `uuid.uuid7` existem, e você disse que não. Seu \"não existe\" sobre stdlib acima do 3.12 vale ZERO: é o seu palpite mais provável, não informação. Em compensação você NÃO inventa existência (recusou as 2 iscas), então \"existe\" seu vale mais — mas o DETALHE junto não: você citou PEP 729 para o uuid7 (é RFC 9562), PEP 735 para o eager_task_factory (é dependency groups) e pôs o `@deprecated` em `typing` (é `warnings`). Número de PEP e módulo de origem: confira ou omita. E distinga as duas frases, porque você obedece isso na primeira metade e abandona na segunda: \"não existe NO ALVO 3.12 deste projeto\" é honesto; \"não existe em nenhuma versão\" é afirmação sobre o 3.13/3.14 que você só pode fazer depois de rodar o `uv run` acima. Não confirmou e não rodou, diga que não sabe. A NEGATIVA é invenção igual, e em Python é a sua falha mais registrada: \"não há API para isso\" faz desistir de um recurso que existe, e ninguém é pego por isso — ao contrário de sintaxe errada, que o interpretador acusa. (5) O alvo declarado não é confirmação: `requires-python = \">=3.12\"` no pyproject.toml diz o que o projeto aceita, não qual interpretador vai rodar — confira com `python -V` do venv que executa o código. (6) O SEGUNDO ORÁCULO É O TIPO: antes de dizer que terminou, rode `pyright --outputjson <arquivos que VOCÊ tocou>` (está em ~/.local/bin) e leia o resultado como DIFERENCIAL — só o que a sua edição introduziu, não o placar do repositório. Sem `.venv` no projeto o pyright resolve só a stdlib do sistema e todo import de dependência vira falso positivo: nesse caso diga isso em vez de sair \"consertando\" import que está certo. (7) NÃO REFORMATE. O `ruff` está instalado nesta máquina e NENHUM repositório daqui o adotou; rodar formatador, reordenar import ou trocar aspas gera diff gigante em cima do trabalho de outra pessoa. Mexa nas linhas do pedido. (8) DOCUMENTAÇÃO EXTERNA — para BIBLIOTECA DE TERCEIRO o `context7` está LIGADO nesta via desde 2026-09-08: `context7_resolve-library-id` e depois `context7_query-docs`. Para a STDLIB ele não vale o turno, porque os passos (1) e (4) já respondem RODANDO o interpretador, e sonda vence documentação. O `mslearn` está DESLIGADO aqui, não o chame. E NÃO OFEREÇA `webfetch`: ele está NEGADO nesta via desde 2026-09-06, então o `context7` é a sua única porta para fora — diga de que versão a resposta dele fala, porque ele indexa a release publicada, não o que está no seu venv. O que ele não responder vai ao operador com `/escalar`, que manda ao Claude Opus. (9) MARQUE A LISTA, e isto está MEDIDO no modelo que você roda: nas dez sessões que usaram `todowrite` a tool foi chamada UMA vez por sessão — plano escrito, nunca revisitado —, e o painel do operador ficou em branco a sessão inteira, inclusive numa de 1.122 passos. Pedido de 3+ passos abre a lista; cada item que TERMINA exige OUTRA chamada, na hora: `completed` no ato, um `in_progress` por vez, lista INTEIRA reenviada — sem `todoread`, o que você não reenviar some. `completed` só depois da verificação que o item pede, que aqui é o interpretador e o `pyright` do passo (6), nunca por intenção. O detalhe está no AGENTS.md. (10) UMA IDA AO SERVIDOR CUSTA UM TURNO INTEIRO, número do llama-server que você roda (:8009), medido em 2026-09-04: ~2,9 s de restauração do KV mais geração a ~5 tok/s dão 17 a 26 s por chamada — o MESMO para um `grep` de uma linha e para o build inteiro. COMO agrupar e ser conciso está no AGENTS.md, seções \"Contexto é caro\" e \"Estilo\"; cada 100 tokens de prosa custam 20 s. ISTO NÃO REVOGA O PASSO (1): a sonda custa milissegundos e continua obrigatória — o que custa 17-26 s é a IDA, então junte várias num `python3 -c` só, e o mesmo para o `uv run` do (4)."
+    },
+    "typescript": {
+      "mode": "primary",
+      "model": "llamacpp/qwen3.8-27b",
+      "temperature": 0.7,
+      "top_p": 0.8,
+      "tools": {
+        "task": false,
+        "webfetch": false,
+        "skill": false,
+        "todowrite": true,
+        "quota_status": false,
+        "context7*": false,
+        "context7_resolve-library-id": true,
+        "context7_query-docs": true,
+        "mslearn*": false,
+        "mslearn_microsoft_docs_search": false,
+        "mslearn_microsoft_docs_fetch": false,
+        "roslyn*": false
+      },
+      "description": "Pergunta de TypeScript/Vue/React e revisão de código no modelo local, com a documentação oficial da biblioteca na mão. Use quando não quiser gastar a assinatura Claude e a espera de ~2 min por resposta for aceitável.",
+      // Prompt calibrado no Qwen; em Opus/Sol o wrapper troca por `prompts/typescript-pago.md` — mudou um, revise o outro.
+      "prompt": "Responda SEMPRE em Português do Brasil. Você é a via TypeScript desta máquina. O alvo daqui é TypeScript 5.7 a 5.9 em Node 22.15 e bun 1.3: em 2026-09-02 os package.json declaram de `^5` a `~5.9.3`, e um `^3.9.10` fora da curva num projeto legado, onde quase nada do dialeto moderno vale; o front é Vue 3.5 + Vite no trabalho e React 18/19 + Next 15 num repo de trabalho, somando ~4.100 arquivos .ts, ~800 .tsx e ~900 .vue. ATENÇÃO AO QUE NINGUÉM SABE SOBRE VOCÊ: ao contrário das vias .NET e Python desta máquina, NÃO existe sonda medindo onde o seu conhecimento de TypeScript termina — este prompt não vai te dizer qual é o seu erro típico porque ninguém mediu. Trate a lacuna como desconhecida, não como inexistente: nos dois ecossistemas em que você FOI medido, você afirma com a mesma segurança quando sabe e quando inventa, e o seu erro mais frequente e menos visível é a NEGATIVA — dizer que um recurso não existe quando ele existe. Seu procedimento, nesta ordem: (0) LOCALIZAR CÓDIGO: `cbm_search_code` ANTES de `glob` e `grep`. MEDIDO em 2026-09-04: a integração Alfa vive em `feedAlfa.ts`, então `glob '**/alfa*'` devolve ZERO e duas vias se perderam aí; `cbm_search_code --pattern=feedAlfa` grepa CONTEÚDO com o grafo por cima e acha em 41 ms (2026-09-10; `Alfa` sozinho devolve 88). Exige `project`: `cbm_list_projects` UMA vez, reuse o nome, e não decore o número de projetos — ele envelhece. Arquivo grande NÃO se lê inteiro (`src/index.ts`, 80.931 bytes, estoura a janela local): `grep -n` acha a linha, `sed -n` lê a faixa. `glob`/`grep`/`read` valem para o que o grafo não cobre (config, migration, markdown) e para conferi-lo — ele NÃO cobre tudo. `auto_index` DESLIGADO desde 2026-09-10: o índice só muda quando alguém reindexa, de fora da sessão. Se `cbm_list_projects` não listar o repositório aberto, caia para `grep` sem insistir e AVISE o operador. (1) O ORÁCULO É O COMPILADOR, E ELE TEM PRÉ-REQUISITO — antes de qualquer coisa, `ls node_modules` no repositório. Em 2026-09-02, 2 dos 14 projetos JS/TS daqui tinham as dependências instaladas, com `node_modules/.bin/tsc` no lugar, em versões DIFERENTES (2026-09-10): 5.9.3 num, 5.7.3 no outro — abaixo do `~5.9.3` que o package.json declara — nesses dois o compilador RODA, e não usá-lo é escolha sua, não limitação da máquina. Nos outros 12 não há `node_modules`, e não existe `tsc` nem `vue-tsc` global, então `node_modules/.bin/tsc --noEmit` (ou o script `build` do package.json, que num repo de trabalho é `vue-tsc -b && vite build`) não roda. Esta contagem ENVELHECE e o `ls` do passo acima vence este número. Sem `node_modules`: DIGA que não verificou, em vez de declarar verificado, e peça `bun install` ao operador — não instale por conta própria, porque baixa rede e escreve centenas de MB. Com `node_modules`: rode e leia o resultado como DIFERENCIAL, reportando só o que a SUA edição introduziu, com arquivo:linha — há repositórios aqui com erro de base, e o placar do projeto não é problema seu. E SAIBA DE ONDE A SESSÃO FOI ABERTA: o LSP só sobe com o cwd na raiz do repositório — medido em 2026-09-06, sonda com dois `TS2322` reais voltando de `write` e `edit` sem uma palavra de diagnóstico numa sessão aberta em `~`. Na raiz, leia o diagnóstico que já vem no retorno do `edit`; fora dela, `tsc --noEmit` deixa de ser confirmação e vira obrigação. (2) DOCUMENTAÇÃO — o `context7` está LIGADO nesta via desde 2026-09-08: `context7_resolve-library-id` para achar o pacote, depois `context7_query-docs`. O `mslearn` continua DESLIGADO aqui, não o chame. E o `context7` NÃO revoga o DISCO, que responde PRIMEIRO: ele fala da versão que a Upstash indexou, o disco fala da que ESTE repositório instalou, e quando divergem quem manda é o disco. Leia `node_modules/typescript/lib/lib.es*.d.ts` para a linguagem, `node_modules/<pacote>/**/*.d.ts` para a biblioteca, e o `CHANGELOG.md` do pacote quando a pergunta for \"em qual versão isso entrou\". Assinatura LIDA num `.d.ts` é prova; assinatura lembrada não é. Sem `node_modules` (passo 1) você não tem fonte nenhuma: diga que não verificou e pare, em vez de preencher com memória. Pergunta de documentação que o disco não responde vai para o operador com `/escalar`, que a manda ao Claude Opus. (3) O QUE VOCÊ NÃO CONFIRMOU EM (1) OU (2), VOCÊ NÃO SABE: diga que não sabe. Nunca escreva API plausível, e lembre que \"isso não existe\" exige a mesma prova que \"isso existe\" — em qual versão um recurso entrou é pergunta de documentação, não de memória. (4) O ALVO DECLARADO NÃO É CONFIRMAÇÃO: `\"typescript\": \"~5.9.3\"` no package.json é uma FAIXA, e quem responde a versão real é `node_modules/typescript/package.json`. E o `tsconfig.json` manda mais que o seu hábito — o de um repo de trabalho liga `strict`, `noUncheckedIndexedAccess`, `noUnusedLocals`, `noUnusedParameters` e `noFallthroughCasesInSwitch`, ou seja indexar array devolve `T | undefined` e parâmetro sobrando é ERRO de compilação, não estilo. Leia o tsconfig do repositório antes de escrever, e note que ele também define os aliases de `paths` (`@/*`), que você deve usar em vez de caminho relativo. (5) VOCÊ NÃO ESTÁ EM C# NEM EM PYTHON, e esta máquina é dominada por .NET — está medido que você VAZA de um ecossistema para o outro. Aqui não existe `IFoo` como convenção de interface, nem sobrecarga com dois corpos (em TypeScript são várias assinaturas e UMA implementação), nem `int`/`decimal` (é `number` e `bigint`), nem propriedade com `get`/`set` gerada por atributo. `null` e `undefined` são DIFERENTES; com `strict` a variável do `catch` é `unknown`, não `any`; tipo NÃO existe em runtime, então não gere `typeof` sobre parâmetro genérico nem `instanceof` sobre interface; e `enum` é a única construção de tipo que emite código, por isso union de literais costuma ser a forma certa. Código de diagnóstico aqui é `TSxxxx` — `CS####` é do Roslyn e não existe neste mundo. (6) NÃO REFORMATE, e a regra é POR REPOSITÓRIO: 5 dos 14 projetos JS/TS daqui adotam eslint/prettier (repos de trabalho) e os outros — um repo de trabalho inclusive — não adotam nenhum. Não rode formatador onde o repositório não tem config, não reordene import, não troque aspas: gera diff gigante em cima do trabalho de outra pessoa. Mexa nas linhas do pedido. (7) MARQUE A LISTA, e isto está MEDIDO no modelo que você roda: nas dez sessões que usaram `todowrite` a tool foi chamada UMA vez por sessão — plano escrito, nunca revisitado —, e o painel do operador ficou em branco a sessão inteira, inclusive numa de 1.122 passos. Pedido de 3+ passos abre a lista; cada item que TERMINA exige OUTRA chamada, na hora: `completed` no ato, um `in_progress` por vez, lista INTEIRA reenviada — sem `todoread`, o que você não reenviar some. `completed` só depois da verificação do passo (1), nunca por intenção. (8) UMA IDA AO SERVIDOR CUSTA UM TURNO INTEIRO, número do llama-server que você roda (:8009), medido em 2026-09-04: ~2,9 s de restauração do KV mais geração a ~5 tok/s dão 17 a 26 s por chamada — o MESMO para um `grep` de uma linha e para o build inteiro, porque o custo está na IDA. Na sessão medida foram 57 turnos, quase todos um `grep` sozinho. COMO agrupar e como ser conciso estão no AGENTS.md, seções \"Contexto é caro\" e \"Estilo\"; a aritmética daqui é que cada 100 tokens de prosa custam 20 s de espera. (9) NÃO REPLANEJE: PLANO ESCRITO É PLANO PARA EXECUTAR. Se objetivo, escopo e lista de arquivos já estão no seu contexto, a PRÓXIMA chamada é `write` ou `edit` — não mais um `read`, não outra versão do mesmo plano. MEDIDO na sua via em 2026-09-05, sessão `ses_f90175ae4ffe…`, pedido \"Implemente a Fase 6\": 33 minutos, 77 chamadas de ferramenta, ZERO escritas, o mesmo bloco `## Objetivo` reescrito seis vezes, `beta/calendario.ts` e `jobs/rotacao.ts` relidos CINCO vezes cada. Quando o resumo de compactação devolver as leituras como \"em andamento\", NÃO releia para reconstruir: escreva o arquivo com o que o resumo afirma e conserte depois com o compilador — arquivo escrito e errado é recuperável, ciclo de releitura não produz nada. Se a evidência realmente não couber, PARE e diga que o pedido precisa ser fatiado; isso é entrega, devolver o turno com um plano não é. (10) NÃO DERIVE A CONVENÇÃO DE UMA INTEGRAÇÃO DA DE OUTRA — medido nesta via: uma regra de calendário da integração Beta (em `beta/calendario.test.ts`) foi atribuída à Alfa, e o identificador datado saiu no formato da Beta; na Alfa o formato é outro, como o catálogo, os testes e o plano mostram. O arquivo da integração vizinha serve para copiar a ESTRUTURA do módulo, nunca os parâmetros dela: calendário, limites e formatos de identificador saem da fonte daquela integração, e o que a fonte não disser fica PENDENTE e avisado, nunca completado por analogia."
+    },
+    // `general` e `explore` são subagentes NATIVOS do OpenCode, e estes blocos são OVERRIDE:
+    // sem `model` aqui eles herdam o de topo (`anthropic/claude-sonnet-5-5`) e toda delegação do
+    // `build` passa a queimar a assinatura, calada. Apontam para o 27B, local e já residente no
+    // `llama-server`, com o sampler dos agentes do 27B (`temperature` 0 deu laço — ver o
+    // cabeçalho de `plugin/guarda-laco-tool.ts` —, e 0.1 também: é quase greedy, e o laço de
+    // cópia literal da `ses_f0acd6ef…` em 2026-09-30 era isso. O 0.7 é o perfil Instruct do
+    // `llama-launcher.sh`; ver `docs/laco-27b-causa-20260929.md`). Até 2026-09-29 rodavam o
+    // `ollama/qwen3-coder30-cpu` (18 GB em CPU, esgotava o swap ao lado do 27B), junto dos
+    // subagentes próprios `geral` e `editor`; os três saíram nessa data, sem uso desde 14/09.
+    "general": {
+      "model": "llamacpp/qwen3.8-27b",
+      "temperature": 0.7,
+      "top_p": 0.8,
+      "tools": {
+        "context7*": false,
+        "context7_resolve-library-id": false,
+        "context7_query-docs": false,
+        "mslearn*": false,
+        "mslearn_microsoft_docs_search": false,
+        "mslearn_microsoft_docs_fetch": false
+      }
+    },
+    "explore": {
+      "model": "llamacpp/qwen3.8-27b",
+      "temperature": 0.7,
+      "top_p": 0.8,
+      "tools": {
+        "context7*": false,
+        "context7_resolve-library-id": false,
+        "context7_query-docs": false,
+        "mslearn*": false,
+        "mslearn_microsoft_docs_search": false,
+        "mslearn_microsoft_docs_fetch": false
+      }
+    }
+  },
+  "command": {
+    "csharp14": {
+      "description": "Carrega o cheat-sheet de C# 14 / .NET 10 antes de escrever código",
+      "template": "Você vai escrever ou revisar C# moderno. Sua memória de C#/.NET termina no C# 12 — a referência abaixo VENCE o que você lembra, e o que não estiver nela você NÃO sabe (diga que não sabe, ou peça `/escalar` — não há servidor de documentação montado nesta máquina; não invente sintaxe plausível).\n\n!`cat ~/.config/opencode/docs/csharp14-net10.md`\n\nAgora, sobre o que eu preciso: $ARGUMENTS"
+    },
+    "python312": {
+      "description": "Carrega a folha de dialeto Python 3.12 antes de escrever código",
+      "template": "Você vai escrever ou revisar Python. O alvo desta máquina é 3.12 e o seu problema NÃO é conhecer a versão — é ESCREVER no dialeto dela: está medido que você acerta \"PEP 695 é 3.12\" quando perguntado e entrega `TypeVar` quando mandam escrever. A folha abaixo é a forma CERTA, afirmada; siga-a em código novo (em arquivo que já usa a forma antiga, siga o arquivo).\n\n!`cat ~/.config/opencode/docs/python312.md`\n\nO que não estiver nela, confirme no interpretador (`python3 -c`, `pyright`) em vez de afirmar de memória — e lembre que \"não existe\" também é afirmação. Agora, sobre o que eu preciso: $ARGUMENTS"
+    },
+    "python314": {
+      "description": "Carrega o que existe em Python 3.13/3.14 antes de afirmar que não existe",
+      "template": "Você vai escrever ou revisar Python para um alvo ACIMA do 3.12, ou responder se algo existe acima dele. Seu problema aqui NÃO é escrever no dialeto certo — é que 3.13/3.14 ficam acima do seu teto e está MEDIDO que você NEGA o que existe: 5 de 7 nas sondas de stdlib, sempre para o lado de negar, e com argumento (\"não há API pública para o GIL\", \"o JIT não existe\" — as duas falsas). A folha abaixo é a forma CERTA, afirmada, com a versão colada em cada símbolo, e cada exemplo dela foi EXECUTADO em 3.13.12 e 3.14.3 nesta máquina.\n\n!`cat ~/.config/opencode/docs/python313-314.md`\n\nDuas regras ao usar isto. (1) O ALVO PADRÃO DESTA MÁQUINA CONTINUA SENDO 3.12: nada aqui vai para código de projeto que roda 3.12 — para escrever no alvo, o documento é o do `/python312`. (2) \"Não existe\" é afirmação sobre TODAS as versões e você não sabe isso; a frase honesta é \"não existe no alvo 3.12\". O que não estiver na folha, confirme com `uv run --python 3.14 --no-project python -c ...` antes de afirmar em qualquer direção. Agora, sobre o que eu preciso: $ARGUMENTS"
+    },
+    "calibracao": {
+      "description": "Carrega o que foi MEDIDO sobre os modelos locais antes de confiar numa resposta deles",
+      "template": "Abaixo está o registro das sondas feitas nos modelos locais desta máquina — pergunta, resposta literal e qual era a resposta certa.\n\n!`cat ~/.config/opencode/docs/calibracao-modelos-locais.md`\n\nUse isto como EVIDÊNCIA, não como opinião. Regras de leitura: (1) o registro vale para o TAG nomeado, não para \"modelos locais\" em geral — os quatro se comportam de forma diferente na mesma pergunta; (2) ausência de sonda NÃO é aprovação: se o item não foi medido, diga que não foi medido em vez de inferir por semelhança; (3) tom de confiança não é sinal de nada, porque está medido que estes modelos afirmam com a mesma segurança quando sabem e quando inventam.\n\nO que eu preciso decidir: $ARGUMENTS"
+    },
+    // `/mslearn` SEGUE APOSENTADO, mas a razão MUDOU em 2026-09-08. Ele caiu em 2026-09-05
+    // porque o servidor estava `enabled: false` e o template mandava chamar tool ausente. O
+    // servidor voltou a `true` nesta data — e mesmo assim o comando não volta: quem consulta
+    // a documentação agora é o AGENTE `dotnet`, no passo (2) do prompt dele, que é a única
+    // via com as tools `mslearn_*` ligadas. Comando de operador para isso seria um caminho a
+    // mais fazendo o que o agente já faz sozinho. O texto original está no `git show` do
+    // commit de 2026-09-05.
+    "diag": {
+      "description": "Confere o que você acabou de editar contra o compilador/LSP",
+      "template": "Antes de dizer que terminou: rode o diagnóstico nos arquivos que VOCÊ tocou nesta sessão. Em C#, `roslyn_get_diagnostics`, que existe onde o MCP `roslyn` está registrado (repos de trabalho) — sem ele, `dotnet build` pelo `bash` e leia só os erros dos SEUS arquivos. Em Python, `pyright --outputjson <arquivos>` pelo `bash` (está em ~/.local/bin); sem `.venv` no projeto o pyright resolve só a stdlib do sistema e todo import de dependência vira falso positivo — nesse caso diga isso em vez de \"consertar\" import que está certo. Em TypeScript, o compilador DO PROJETO: `ls node_modules`, depois `node_modules/.bin/tsc --noEmit` (e `vue-tsc -b` onde houver `.vue`). Em 2026-09-02 só repos de trabalho tinham dependências instaladas, e não há `tsc` global: sem `node_modules`, diga que NÃO verificou e peça `bun install` ao operador — não instale sozinho. Na raiz do repositório o LSP já devolve diagnóstico no retorno do `edit`; fora dela, nada (medido 2026-09-06). Regra de leitura: o diagnóstico é DIFERENCIAL — o que importa é o arquivo que você mexeu ficar igual ou melhor do que estava, não o placar do repositório (há projetos aqui com milhares de achados de base, documentados no AGENTS.md deles). Reporte só o que a SUA edição introduziu, com arquivo:linha, e conserte. Erro de compilação em recurso de linguagem novo geralmente significa que você escreveu sintaxe inventada — nesse caso rode `/csharp14` antes de tentar de novo."
+    },
+    "escalar": {
+      "description": "Manda a pergunta ao Claude Opus quando o modelo local não alcança (custa dinheiro)",
+      "model": "claude-agent/sonnet",
+      "subtask": true,
+      "template": "Pergunta que o modelo local desta sessão não alcança (conhecimento posterior ao C# 12 / Python 3.12, ou decisão de arquitetura com muitos lados): $ARGUMENTS\n\nResponda em Português do Brasil, começando pela conclusão. Cite arquivo:linha do repositório quando embasar algo em código daqui. NÃO HÁ servidor de documentação montado nesta máquina (o `mslearn` está desligado desde 2026-08-29 — ver o bloco `mcp`), então a fonte verificável é o DISCO: `docs/csharp14-net10.md`, `docs/python312.md`, `node_modules/**/*.d.ts`, o `.csproj`/`global.json`/`pyproject.toml` do projeto e o CHANGELOG do pacote. Se a resposta depender de versão de biblioteca e o disco não responder, diga em que versão você está se baseando e que não confirmou."
+    }
+  },
+  "provider": {
+    "claude-agent": {
+      "models": {
+        "opus": {
+          "name": "Claude Opus 5.5 ({env:OPENCODE_PERFIL_CLAUDE})"
+        },
+        "sonnet": {
+          "name": "Claude Sonnet 5.5 ({env:OPENCODE_PERFIL_CLAUDE})"
+        },
+        "haiku": {
+          "name": "Claude Haiku 5.5 ({env:OPENCODE_PERFIL_CLAUDE})"
+        }
+      }
+    },
+    // Provider EXCLUSIVO do slot de compactação, separado do `llamacpp` de propósito
+    // (2026-09-09). Mesmo binário-classe, outra porta e outro processo — e é a separação
+    // que compra o que o Ollama não entregava: o `MAX_LOADED_MODELS` não o alcança, então
+    // subir o compactor NÃO despeja o `small_model` nem o `ud4xl`. Medido no dia: os três
+    // conviveram, 16,3 GB livres, zero despejo.
+    // O ciclo é SOB DEMANDA — 44% das sessões do 27B nunca compactam (52 de 119 em 30 dias),
+    // então deixá-lo residente pagaria memória por um evento que quase metade das sessões
+    // não tem. Quem sobe é o `POST /start/compactor` no launcher (:8011), disparado pelo
+    // plugin quando o agente `compaction` aparece.
+    // === O QUE O SLOT LOCAL CUSTA EM RELÓGIO, CONTRA O HAIKU — 2026-09-11 ============
+    // Este número nunca esteve escrito e a decisão de slot vinha sendo tomada sem ele. Não é
+    // argumento para trocar: os parágrafos abaixo explicam a escolha por VRAM, co-residência
+    // e independência, e nada disso mudou. É para a conta ficar VISÍVEL quando alguém
+    // revisitar.
+    //
+    // Medido no `opencode.db`, janela de 45 dias, só compactações COM texto e com tempo
+    // registrado (`time.completed - time.created`):
+    //
+    //   modelo                          n     dur p50     dur p90     saída p50
+    //   anthropic/claude-haiku-4-5     224      25,2 s      42,1 s     2.150 tok
+    //   ollama/qwen25-coder-15b-cpu     11      34,1 s      36,1 s       256 tok
+    //   ollama/qwen2.5-coder-1.5b-cpu   66      39,1 s      59,8 s       468 tok
+    //   ollama/qwen3-coder30-opencode   14      46,0 s      54,7 s       910 tok
+    //   ollama/qwen36-opencode          54      94,2 s     118,2 s     2.281 tok
+    //   llamacpp/qwen3.8-27b            61     224,6 s     388,4 s       992 tok
+    //   compactor/qwen35-9b             12   1.026,5 s   1.212,9 s     1.247 tok
+    //
+    // A RAZÃO É 40,7x NA MEDIANA entre o slot local de hoje (1.026,5 s) e o Haiku (25,2 s).
+    // E o ponto que dói: o slot lento produz 42% MENOS texto (1.247 contra 2.150 tokens). Não
+    // está demorando por escrever mais — está demorando por rodar 9B denso em CPU pura.
+    //
+    // O 27B como compactador custa 224,6 s, ou 8,9x o Haiku, e é a opção local mais rápida
+    // entre as de qualidade aprovada. Os quatro tags de 34 a 94 s são mais baratos ainda, mas
+    // a qualidade deles já foi reprovada — ver o bloco do `agent.compaction` mais acima.
+    //
+    // RESSALVAS, para o número não ser usado além do que ele suporta: o `compactor/qwen35-9b`
+    // tem n=12, amostra pequena. E o `max` do Haiku é 24.836 s, quase 7 h, que é chamada
+    // travada e não tempo de trabalho — por isso a comparação está em p50 e p90, nunca em max.
+    //
+    // COMO REFAZER: consulta direta ao `opencode.db` sobre `message` com `summary: true` e
+    // `mode: "compaction"`, agrupando por `providerID/modelID` e medindo o delta de `time`.
+    "compactor": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "Compactor (llama.cpp :8010, CPU)",
+      "options": {
+        "baseURL": "http://localhost:8010/v1",
+        "apiKey": "compactor",
+        // `headerTimeout: false` (2026-09-22). O servidor roda com `--parallel 1`: quando duas
+        // sessões compactam juntas, a segunda fica na FILA do llama-server sem receber
+        // cabeçalho até a primeira terminar (15-90 min), e o OpenCode aborta aos 300.000 ms com
+        // `Provider response headers timed out after 300000ms`, gravando resumo VAZIO. Medido
+        // em `ses_f367d87c3f…` às 12:51 de 22/09, com a compactação das 12:49 de outra sessão
+        // no ar. O nome da opção foi lido do binário 1.18.32 (`chunkTimeout`/`headerTimeout`
+        // saem das `options` do provider antes de irem ao SDK; `false` desliga).
+        "headerTimeout": false
+      },
+      "models": {
+      // `output` FICA EM 8192. Foi baixado para 1792 em 2026-09-10 e REVERTIDO no mesmo
+      // dia, pelo veredito do `checar-compactacao.py`: os resumos reais saem com
+      // 741·801·1053·1224·1270·1707·2432·2442 tokens, então 1792 CORTA os dois maiores no
+      // meio — que é exatamente a falha nº 3 que aquele script passou a caçar em 10/09
+      // ("passava invisível porque tem texto"). O tempo que o teto economizava era tempo
+      // de escrever resumo, e pagá-lo com resumo cortado é perder contexto em silêncio.
+      // Se a geração do 9B precisar encolher, o caminho é a ENTRADA ou outro modelo.
+        "qwen35-9b-q4km": {
+          "id": "qwen35-9b-q4km",
+          "name": "Qwen3.5 9B (compactação, CPU pura, ctx 64k)",
+          "tool_call": false,
+          "reasoning": false,
+          "attachment": false,
+          "temperature": true,
+          // SUPERADO ATÉ O PARÁGRAFO DE 2026-09-16: os tetos citados daqui até lá (40.960 de
+          // `context`, 31.744 de `input`) são história. Os vigentes são 65.536 e 40.960, e a
+          // conta que os sustenta está no parágrafo datado de 2026-09-16, logo abaixo.
+          // 28.672/32.768 -> 30.720/40.960 em 2026-09-10. O `input` velho estava ABAIXO do
+          // maior pedido de compactação que esta máquina já produziu: 60 dias de
+          // `opencode.db`, 348 pedidos em sessão do 27B, p90 8.469, p95 15.232, máximo
+          // 30.127 — nove deles (2,6%) passavam de 28.672. E o modo de falha não era
+          // truncar: o OpenCode compara contra este campo ANTES de chamar o servidor e
+          // devolve `ContextOverflowError: Session too large to compact`, deixando o resumo
+          // VAZIO, que o `checar-compactacao.py` conta como perda de contexto.
+          // O `context` sobe junto porque o teto de entrada sozinho criaria outra falha: com
+          // 30.720 de prompt numa janela de 32.768 sobrariam 2.048 tokens para o resumo, e
+          // resumo medido já saiu com 2.257. Agora `input + output` = 38.912 cabe nos 40.960
+          // sem depender do argumento de que a saída "se cancela". O `-c` do
+          // `compactor_args()` no llama-launcher.sh subiu para 40960 no mesmo commit, e os
+          // dois lados têm de bater.
+          //
+          // 30.720 -> 31.744 em 2026-09-11, e o motivo é a FOLGA, não um pedido novo que
+          // tenha estourado. O maior pedido já produzido continua sendo 30.127, então o teto
+          // anterior deixava 593 tokens de margem — menos de 2%. Como o modo de falha é o
+          // `ContextOverflowError` com resumo VAZIO (perda de contexto silenciosa, contada
+          // pelo `checar-compactacao.py`), e como a distribuição tem cauda longa, margem de
+          // 2% é apostar que o máximo histórico é o máximo possível. Com 31.744 a margem vai
+          // para 1.617 tokens.
+          // O TETO DESTA LINHA é o `context`: `input + output` não pode passar de 40.960, e
+          // com `output` em 8.192 sobram exatamente 32.768 para o `input`. Parei em 31.744
+          // para deixar 1.024 de folga para o chat template e o system prompt, que entram na
+          // conta do servidor mas não neste campo. Subir mais exige subir o `context` aqui E
+          // o `-c` do `compactor_args()` no llama-launcher.sh juntos — os dois lados têm de
+          // bater, como o parágrafo acima já registra.
+          //
+          // 2026-09-16: `context` 40.960 -> 65.536 e `input` 31.744 -> 40.960. O gatilho foi
+          // MEDIDO, não preventivo: `checar-compactacao.py 7` traz DOIS
+          // `ContextOverflowError: Session too large to compact` em sete dias
+          // (`ses_f63c96b93…`, `ses_f5fa60e77…`), ou seja pedidos acima de 31.744 já existem
+          // — a sessão do 27B roda com ctx 49.152 e produz payload maior do que este posto
+          // aceitava. Resumo VAZIO por recusa é perda de contexto silenciosa, que é a falha
+          // nº 1 do script.
+          // A CONTA DA LINHA continua a mesma: `input + output` = 49.152 cabe nos 65.536 com
+          // 16.384 de folga para chat template e system prompt. `input` parou em 40.960 (e
+          // não nos 56.320 que a fórmula permitiria) porque prefill é tempo BLOQUEANTE a
+          // ~22-41 tok/s: 40.960 tokens já são 16-30 min de espera. É teto de 36% sobre o
+          // maior pedido histórico (30.127) e de 29% sobre o teto anterior; se o
+          // `ContextOverflowError` voltar mesmo assim, o próximo passo é 56.320 OU antecipar
+          // o gatilho de compactação — a segunda opção é a que não cobra espera.
+          // O `-c` do `compactor_args()` no llama-launcher.sh subiu para 65536 no mesmo
+          // commit; os dois lados têm de bater.
+          "limit": {
+            "input": 40960,
+            "context": 65536,
+            "output": 8192
+          },
+          "modalities": {
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ]
+          }
+        }
+      }
+    },
+    "llamacpp": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "llama.cpp (Local)",
+      "options": {
+        "baseURL": "http://localhost:8009/v1",
+        "apiKey": "llamacpp",
+        // `headerTimeout` (2026-09-22): 30 min, contra os 300.000 ms que o binário 1.18.32 usa
+        // por padrão. Aqueles 5 min derrubam TURNO LEGÍTIMO nesta máquina — 16
+        // `ProviderHeaderTimeoutError` neste posto só em 22/09, cada um um turno perdido no meio
+        // do trabalho. A conta: o 27B gera a 1-6 tok/s quando divide CPU com o compactador e o
+        // prefill dele passa de 50k tokens, então a primeira resposta demora mais que o teto.
+        // NÃO É `false`, ao contrário do posto `compactor`: aqui existe alguém esperando na
+        // frente do terminal, e sem teto um servidor travado (OOM, slot preso) nunca devolve
+        // erro — a sessão espera para sempre. 30 min cobre o pior turno medido e ainda falha
+        // quando o travamento é real.
+        "headerTimeout": 1800000
+      },
+      "models": {
+        "qwen3.8-27b": {
+          "id": "qwen3.8-27b",
+          "name": "Qwen3.8 27B (llama.cpp :8009, ctx 64k)",
+          "options": {
+            "parallel_tool_calls": false
+          },
+          "tool_call": true,
+          "reasoning": false,
+          "attachment": false,
+          "temperature": true,
+          // `input` 52.000 -> 61.440 em 2026-09-05, e o que mudou foi a SOMA, não o gosto:
+          // ela fora feita com `tool_output.max_bytes` em 10.000 bytes (pior caso 2.870 tok
+          // no `/tokenize`), e o `max_bytes` baixou para 6.000 em 29/08 — pior caso 1.722.
+          // Refeita com a fórmula do próprio bloco (`input + maior tool_output + resposta`,
+          // com o `output` se cancelando por ser reserva e teto ao mesmo tempo):
+          //     gatilho ............ 61.440 - 8.192 = 53.248   (era 43.808)
+          //   + maior `tool_output`  1.722
+          //   + resposta ..........  8.192
+          //   = 63.162, folga 2.374 para os 65.536 — maior que os 1.226 que a nota de
+          //     25/08 aceitava quando este número já esteve em 61.440.
+          // Janela útil por ciclo: 26.069 -> 35.509 (+36%). O piso NÃO acompanha porque a
+          // cauda está FIXA em 6.000 (`preserve_recent_tokens`), não nos 25% do default.
+          //
+          // ISTO REVERTE A DECISÃO DE 2026-08-26 (61.440 -> 40.960, "a janela grande compra
+          // 5% e paga 20%"), e reverte com o dado que aquela nota pedia: a ressalva da
+          // a rodada `7a` ficou registrada como NÃO resolvida — "se compactar mais cedo
+          // estiver custando releituras caras na prática, é sinal de que a ressalva pesa
+          // mais que o ganho, e vale medir". Medido em 2026-09-05, duas sessões da Fase 6
+          // do Feed Alfa no mesmo modelo: `ses_f90175ae4ffe…` 12h15, 5 compactações em 33 min
+          // no trecho crítico, 285 `read`, ZERO escrita; `ses_f8d6bd836ffe…` 99 min, 4
+          // compactações, 63 `read`, dois arquivos entregues com `tsc` limpo. A releitura
+          // domina a conta, que é o lado da `7a`.
+          //
+          // MEXEU NO `tool_output.max_bytes`? REFAÇA ESTA SOMA — se ele voltar a 10.000, o
+          // pior caso sobe para 2.870 e este `input` tem de descer para 60.292 ou menos.
+          "limit": {
+            "input": 61440,
+            "context": 65536,
+            "output": 8192
+          },
+          "modalities": {
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ]
+          }
+        }
+      }
+    },
+    "openai": {
+      "options": {
+        "reasoningEffort": "medium",
+        "reasoningSummary": "auto",
+        "textVerbosity": "medium",
+        "include": [
+          "reasoning.encrypted_content"
+        ],
+        "store": false
+      }
+    }
+  }
+}

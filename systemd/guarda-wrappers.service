@@ -1,0 +1,7 @@
+[Unit]
+Description=Guarda dos wrappers de ~/.local/bin (opencode, code)
+Documentation=file://%h/.config/opencode/bin/guarda-wrappers.sh
+
+[Service]
+Type=oneshot
+ExecStart=%h/.config/opencode/bin/guarda-wrappers.sh

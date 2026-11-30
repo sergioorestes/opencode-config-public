@@ -1,0 +1,7 @@
+[Unit]
+Description=Avisa quando sai versão nova de um plugin de npm pinado no opencode.jsonc
+Documentation=file://%h/.config/opencode/bin/avisa-versao-plugins.sh
+
+[Service]
+Type=oneshot
+ExecStart=%h/.config/opencode/bin/avisa-versao-plugins.sh

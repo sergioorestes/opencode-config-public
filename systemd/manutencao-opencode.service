@@ -1,0 +1,9 @@
+[Unit]
+Description=Rotação do log e VACUUM do banco do OpenCode
+Documentation=file://%h/.config/opencode/bin/manutencao-opencode.sh
+
+[Service]
+Type=oneshot
+Nice=19
+IOSchedulingClass=idle
+ExecStart=%h/.config/opencode/bin/manutencao-opencode.sh

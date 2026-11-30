@@ -1,0 +1,11 @@
+[Unit]
+Description=Confere a cada 5 min se ha compactacao nova para registrar
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=5min
+AccuracySec=1min
+Unit=veredito-compactacao.service
+
+[Install]
+WantedBy=timers.target

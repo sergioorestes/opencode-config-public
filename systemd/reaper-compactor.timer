@@ -1,0 +1,16 @@
+[Unit]
+Description=Verifica a cada 2 min se o compactor esta ocioso
+
+[Timer]
+# 2 min e a granularidade do relogio de inatividade. Era 5 min quando o teto do script era 30;
+# com o teto em 5 (a premissa do cache de prompt caiu — ver o cabecalho do
+# reaper-compactor.sh), uma passada de 5 min dobraria o pior caso de residencia. Com 2 min o
+# pior caso real e ~7 min. Cada passada custa dois curl locais, entao o relogio mais fino sai
+# barato perto dos 9,3 GB que ele devolve mais cedo ao 27B.
+OnBootSec=2min
+OnUnitActiveSec=2min
+AccuracySec=30s
+Persistent=true
+
+[Install]
+WantedBy=timers.target

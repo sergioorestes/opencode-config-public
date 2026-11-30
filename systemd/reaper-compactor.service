@@ -1,0 +1,7 @@
+[Unit]
+Description=Derruba o llama-server do compactor (:8010) apos inatividade
+Documentation=file://%h/.config/opencode/bin/reaper-compactor.sh
+
+[Service]
+Type=oneshot
+ExecStart=%h/.config/opencode/bin/reaper-compactor.sh

@@ -1,0 +1,12 @@
+[Unit]
+Description=Olha o registro do npm uma vez por dia atrás de versão nova dos plugins pinados
+
+[Timer]
+# Uma vez por dia basta: o que se espera é o conserto de um issue aberto, não um hotfix de
+# minuto. `Persistent=true` para a máquina desligada não pular a janela.
+OnCalendar=daily
+RandomizedDelaySec=2h
+Persistent=true
+
+[Install]
+WantedBy=timers.target

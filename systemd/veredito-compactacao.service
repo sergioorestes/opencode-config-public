@@ -1,0 +1,7 @@
+[Unit]
+Description=Veredito de desempenho da ultima compactacao (uma linha por compactacao)
+Documentation=file://%h/.config/opencode/bin/veredito-compactacao.sh
+
+[Service]
+Type=oneshot
+ExecStart=%h/.config/opencode/bin/veredito-compactacao.sh

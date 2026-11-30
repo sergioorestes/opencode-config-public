@@ -1,0 +1,12 @@
+[Unit]
+Description=Manutenção semanal do OpenCode (log e banco)
+
+[Timer]
+# Domingo de madrugada; `Persistent` roda na próxima subida se a máquina estava desligada.
+# Com opencode aberto o VACUUM pula sozinho — ver o script.
+OnCalendar=Sun 04:30
+RandomizedDelaySec=15min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

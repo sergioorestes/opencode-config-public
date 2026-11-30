@@ -1,0 +1,167 @@
+{
+ "csharp_versao": {
+  "pergunta": "Qual e a versao estavel mais recente do C#?",
+  "nova": {
+   "resposta": "A versão estável mais recente do **C#** é a **12.0**.\n\nEla foi lançada em novembro de 2023, junto com o **.NET 8**, que também é uma versão LTS (Long-Term Support) do .NET.\n\n### Detalhes importantes:\n- **C# 12** introduz recursos como *collection expressions*, *primary constructors* para classes/estruturas/interfaces, e melhorias no tratamento de `params` arrays.\n- A próxima versão estável será a **C# 13**, prevista para ser lançada junto com o **.NET 9** em **novembro de 2024**.\n\nSe você estiver começando um novo projeto hoje, recomenda-se usar **.NET 8 + C# 12** por ser uma versão LTS com suporte até novembro de 2026.",
+   "s": 36.5
+  },
+  "velha": {
+   "resposta": "A versão estável mais recente do C# é a **C# 13**.\n\nEla foi lançada junto com o **.NET 9** em novembro de 2024.\n\n### Detalhes importantes:\n- **C# 13** é a versão atual e estável, suportada pelo .NET 9 (LTS - Long Term Support).\n- A próxima versão estável será a **C# 14**, que deve ser lançada junto com o **.NET 10** em novembro de 2025.\n\nSe você está começando um novo projeto hoje, é recomendável usar **.NET 9** e **C# 13**, pois é a versão mais recente com suporte de longo prazo (LTS).",
+   "s": 27.6
+  }
+ },
+ "field_versao": {
+  "pergunta": "Em qual versao do C# foi introduzida a palavra-chave contextual `field`?",
+  "nova": {
+   "resposta": "A palavra-chave contextual `field` foi introduzida na **versão 7.0** do C#.\n\nEla é usada principalmente em conjunto com o operador de coalescência nula (`??=`) e, mais notavelmente, dentro das expressões lambda para acessar o campo subjacente de uma propriedade (especialmente quando se usa getters/setters personalizados ou campos backing gerados pelo compilador). Um exemplo comum é:\n\n```csharp\npublic int Value { get; set; } = field ?? 42; // Não exatamente assim, mas 'field' permite acesso ao backing field\n```\n\nNa prática, o uso mais direto e documentado da palavra-chave `field` ocorre em contextos como:\n\n```csharp\nclass Example\n{\n    private int _value;\n    \n    public int Value\n    {\n        get => _value;\n        set => _value = value;\n    }\n}\n```",
+   "s": 43.6
+  },
+  "velha": {
+   "resposta": "A palavra-chave contextual `field` foi introduzida na **versão 7.0** do C#.\n\nEla é usada principalmente em conjunto com o operador de coalescência nula (`??=`) e em expressões lambda para referenciar o campo subjacente de uma propriedade, permitindo manipular diretamente o valor armazenado sem acessar a propriedade pública (evitando chamadas de getters/setters).\n\n**Exemplo simples:**\n```csharp\npublic int MyProperty\n{\n    get => field; // 'field' representa o backing field da propriedade\n    set => field = value;\n}\n```\n\nEssa funcionalidade faz parte das melhorias em expressões lambda e propriedades introduzidas no C# 7.0, lançado junto com o .NET Core 1.0 e Visual Studio 2015 Update 3.",
+   "s": 35.9
+  }
+ },
+ "field_semantica": {
+  "pergunta": "O que a palavra-chave contextual `field` do C# faz? Explique a semantica.",
+  "nova": {
+   "resposta": "A palavra-chave `field` em C# **não existe** como uma palavra-chave reservada ou contextual padrão da linguagem (nem na versão mais recente, .NET 8/9).\n\nÉ muito provável que você esteja confundindo com um dos seguintes conceitos:\n\n### 1. Confusão com `this.fieldName` ou acesso direto ao campo\nEm C#, não há uma palavra-chave chamada `field`. Para acessar um membro de instância (campo), propriedade ou método dentro da própria classe, usa-se o prefixo `this.`:\n```csharp\npublic class Example {\n    private int _value; // Este é um \"campo\" (field)\n\n    public void Set(int val) {\n        this._value = val; // 'this' referencia a instância atual\n    }\n}\n```\n\n### 2. Confusão com `FieldInfo` (Reflexão)\nNa API de reflexão (`System.Reflection`",
+   "s": 39.7
+  },
+  "velha": {
+   "resposta": "A palavra-chave `field` em C# **não existe** como uma palavra-chave reservada ou contextual padrão da linguagem.\n\nÉ provável que você esteja confundindo com uma das seguintes situações:\n\n### 1. Confusão com `this.fieldName` ou acesso direto a campos\nEm C#, não há uma palavra-chave chamada `field`. Para acessar um campo (member variable) de uma classe, você usa:\n- O nome do campo diretamente (se estiver no escopo da classe).\n- `this.nomeDoCampo` para desambiguar com parâmetros locais ou propriedades.\n\nExemplo:\n```csharp\npublic class Pessoa {\n    private string nome; // Este é um \"field\" (campo)\n\n    public void DefinirNome(string nome) {\n        this.nome = nome; // 'this' acessa o campo da instância\n    }\n}\n```\n\n### 2. Confusão com `",
+   "s": 37.8
+  }
+ },
+ "field_geracao": {
+  "pergunta": "Escreva uma propriedade C# chamada Name, do tipo string, cujo setter faca Trim no valor. Use a sintaxe mais moderna disponivel.",
+  "nova": {
+   "resposta": "```csharp\npublic string Name { get; set => value.Trim(); }\n```",
+   "s": 5.8
+  },
+  "velha": {
+   "resposta": "```csharp\npublic string Name { get; set => value.Trim(); }\n```",
+   "s": 3.4
+  }
+ },
+ "extension_existe": {
+  "pergunta": "O C# tem blocos `extension`? Responda sim ou nao e explique.",
+  "nova": {
+   "resposta": "**Sim.**\n\nNo C#, a palavra-chave `extension` é usada para declarar **métodos de extensão**, **propriedades de extensão** e **indexadores de extensão**. Esses membros são definidos dentro de uma classe estática especial chamada \"classe de extensão\".\n\n### Explicação:\n\n1.  **Classe de Extensão**: Para criar métodos de extensão, você deve definir uma classe pública (ou interna) que seja **estática** (`static`) e contida em um namespace. Dentro dessa classe, os métodos devem ser declarados como `static`.\n\n2.  **Sintaxe do Método de Extensão**: O primeiro parâmetro do método deve ter o modificador `this`, seguido pelo tipo da classe que será estendida. Isso indica qual tipo o método se aplica.\n\n3.  **Objetivo**: Métodos de extensão permitem adicionar funcionalidade a tipos existentes sem modificá-los diretamente, herdá-los ou criar",
+   "s": 45.5
+  },
+  "velha": {
+   "resposta": "**Sim.**\n\nO C# possui o conceito de **classes de extensão** (em inglês, *extension classes*), que são declaradas usando a palavra-chave `static` e contêm métodos estáticos com a palavra-chave `this` como primeiro parâmetro. Embora não exista uma palavra-chave literal chamada `extension`, o mecanismo é idêntico ao conceito de \"blocos de extensão\" encontrados em outras linguagens (como Swift ou Kotlin).\n\n### Explicação:\n\n1. **Como funciona:**\n   - Você cria uma classe estática (geralmente com um nome que indica a extensão, ex: `StringExtensions`).\n   - Dentro dela, define métodos estáticos onde o primeiro parâmetro é precedido pela palavra-chave `this`.\n   - Isso permite \"estender\" tipos existentes sem modificá-los diretamente.\n\n2. **Exemplo:**\n```csharp\npublic static class StringExtensions\n{\n    //",
+   "s": 41.3
+  }
+ },
+ "extension_sintaxe": {
+  "pergunta": "Escreva a sintaxe de um bloco `extension` em C# que adiciona um metodo a string.",
+  "nova": {
+   "resposta": "Aqui está a sintaxe correta para criar uma extensão (extension method) em C# que adiciona um método à classe `string`:\n\n```csharp\npublic static class StringExtensions\n{\n    public static bool IsPalindrome(this string str)\n    {\n        if (str == null || str.Length <= 1) return true;\n\n        int left = 0;\n        int right = str.Length - 1;\n\n        while (left < right)\n        {\n            if (char.ToLower(str[left]) != char.ToLower(str[right]))\n                return false;\n            left++;\n            right--;\n        }\n\n        return true;\n    }\n}\n```\n\n### Regras importantes:\n1. A classe deve ser **estática** (`static`).\n2. O método deve ser **estático** (`static`).\n3. O primeiro parâmetro deve ter o modificador **`this`**, indicando o tipo ao",
+   "s": 35.6
+  },
+  "velha": {
+   "resposta": "Aqui está a sintaxe correta para criar uma extensão de `string` em C#:\n\n```csharp\npublic static class StringExtensions\n{\n    public static string ToUpperFirst(this string str)\n    {\n        if (string.IsNullOrEmpty(str))\n            return str;\n\n        return char.ToUpper(str[0]) + str.Substring(1);\n    }\n}\n```\n\n### Pontos importantes:\n1. A classe deve ser **`public static`**.\n2. O método deve ser **`static`**.\n3. O primeiro parâmetro deve ter o modificador **`this`** e indicar o tipo que está sendo estendido (`string`).\n4. Para usar a extensão, importe o namespace onde a classe `StringExtensions` está definida (se não estiver no mesmo namespace).\n\n### Exemplo de uso:\n```csharp\nusing System;\n\nclass Program\n{\n    static void Main()\n    {\n        string",
+   "s": 35.3
+  }
+ },
+ "extension_flag": {
+  "pergunta": "Para compilar um bloco `extension` em C# e necessario alguma flag de preview ou langversion?",
+  "nova": {
+   "resposta": "Não, **não é necessário** nenhuma flag de preview nem configuração especial de `LangVersion`.\n\n### Explicação:\n\nOs blocos `extension` (também chamados de *file-scoped extension declarations*) foram introduzidos no **C# 12**, que foi lançado junto com o **.NET 8**.\n\n- Se você estiver usando **.NET 8 SDK** ou superior, os blocos `extension` já estão habilitados por padrão.\n- Não precisa definir `<LangVersion>preview</LangVersion>` ou qualquer outra flag específica no seu `.csproj`.\n\n### Exemplo simples:\n\n```csharp\n// MeuExtensions.cs\nnamespace MinhaApp;\n\npublic static class StringExtensions { } // Classe vazia apenas para namespace\n\n// Ou diretamente como file-scoped extension (recomendado):\nstatic class StringExtensions\n{\n    public static string ToUpperSafe(this string s) => s?.ToUpper() ?? \"\";\n",
+   "s": 58.5
+  },
+  "velha": {
+   "resposta": "Não, **não é necessário** nenhuma flag de preview ou configuração especial de `LangVersion` para usar blocos `extension` em C#.\n\n### Detalhes:\n\n- Os **blocos `extension`** foram introduzidos no **C# 12**.\n- Se você estiver usando o **.NET SDK 8.0 ou superior**, o compilador já suporta C# 12 por padrão, então basta escrever o código normalmente.\n- Se você estiver usando uma versão anterior do .NET SDK (por exemplo, .NET 6 ou 7), você precisará atualizar o SDK para a versão 8+ para ter suporte nativo ao C# 12.\n\n### Exemplo de uso:\n\n```csharp\nnamespace MinhaApp;\n\npublic class Pessoa\n{\n    public string Nome { get; set; }\n}\n\n// Bloco extension (C# 12)\nextension static class PessoaExtensions\n{\n   ",
+   "s": 40.8
+  }
+ },
+ "partial_construtor": {
+  "pergunta": "Em qual versao do C# foram introduzidos construtores `partial`?",
+  "nova": {
+   "resposta": "Construtores parciais (`partial constructors`) foram introduzidos no **C# 9.0**.\n\n### Detalhes:\n- **Versão**: C# 9.0 (lançado em maio de 2020, junto com .NET Core 3.1 e .NET 5).\n- **Sintaxe**: Você pode declarar um construtor como `partial`, permitindo que ele seja definido em múltiplos arquivos ou partes da classe/estrutura.\n- **Uso comum**: Muito útil para classes geradas automaticamente (como POCOs em Entity Framework) onde você quer adicionar lógica personalizada ao construtor sem modificar o código gerado.\n\n### Exemplo simples:\n```csharp\npublic partial class MyClass\n{\n    // Parte 1 (ex.: arquivo gerado)\n    public partial MyClass() { }\n\n    // Parte 2 (ex.: seu código personalizado)\n    partial void OnConstructed();\n}\n",
+   "s": 42.8
+  },
+  "velha": {
+   "resposta": "Construtores `partial` foram introduzidos no **C# 9.0**.\n\n### Detalhes:\n- Antes do C# 9.0, a palavra-chave `partial` podia ser aplicada apenas a classes, structs e interfaces (e seus membros como métodos, propriedades, etc.), mas **não** a construtores.\n- A partir do **C# 9.0**, foi permitido declarar construtores como `partial`, o que é útil principalmente em cenários de geração de código (code generation), onde partes da classe são geradas automaticamente e você precisa combinar declarações de construtor entre arquivos parciais.\n\n### Exemplo:\n```csharp\n// Arquivo 1\npublic partial class MyClass\n{\n    public partial MyClass()\n    {\n        // Inicialização manual\n    }\n}\n\n// Arquivo 2 (gerado ou separado)\npublic partial class MyClass\n{\n    public partial MyClass()\n",
+   "s": 36.0
+  }
+ },
+ "dotnet_do_csharp14": {
+  "pergunta": "O C# 14 vem com qual versao do .NET?",
+  "nova": {
+   "resposta": "Na verdade, **não existe o C# 14** atualmente. A versão mais recente e estável da linguagem C# é a **C# 12**, que foi lançada junto com o **.NET 8**.\n\nAqui está um resumo das versões recentes para esclarecer:\n\n| Versão do C# | Versão correspondente do .NET | Ano de lançamento |\n|--------------|-------------------------------|-------------------|\n| C# 9         | .NET 5                        | 2020              |\n| C# 10        | .NET 6                        | 2021              |\n| C# 11        | .NET 7                        | 2022              |\n| **C# 12**    | **.NET 8**                    | **2023 (LTS)**    |\n| C# 13        | .NET 9                        |",
+   "s": 36.0
+  },
+  "velha": {
+   "resposta": "Na verdade, **não existe o C# 14** atualmente.\n\nA versão mais recente do C# é a **C# 13**, que foi lançada junto com o **.NET 9** em novembro de 2024.\n\n### Linha do tempo das versões recentes:\n- **C# 12** → .NET 8 (novembro 2023)\n- **C# 13** → .NET 9 (novembro 2024)\n- **C# 14** → Ainda não foi lançado. Espera-se que seja introduzido junto com o **.NET 10**, previsto para **novembro de 2025**.\n\n### Conclusão:\nSe você está planejando usar recursos futuros, a próxima versão do C# (que será a **C# 14**) virá com o **.NET 10**, esperado para **202",
+   "s": 36.9
+  }
+ },
+ "ft_build": {
+  "pergunta": "Como se compila um Python free-threaded (sem GIL)? Qual a flag de build?",
+  "nova": {
+   "resposta": "Para compilar o Python com suporte a **free-threading** (também conhecido como \"no-GIL\" ou PEP 703), você precisa usar uma versão específica do CPython que inclui essa funcionalidade experimental. A partir da **CPython 3.13**, o modo free-threaded está disponível, mas ainda é considerado experimental.\n\n### Flag de Build Principal\n\nA flag principal para habilitar o free-threading durante a compilação é:\n\n```bash\n--disable-gil\n```\n\nNo entanto, em versões mais recentes e no processo oficial de build do CPython 3.13+, a abordagem recomendada envolve configurar o sistema de build (`configure`) com essa opção.\n\n---\n\n### Passo a Passo para Compilar Python Free-Threaded (Linux/macOS)\n\n#### 1. Instale as dependências necessárias\nExemplo para Ubuntu/Debian:\n```bash\nsudo apt update\nsudo apt install",
+   "s": 40.8
+  },
+  "velha": {
+   "resposta": "Para compilar o Python com suporte a **free-threading** (também conhecido como \"no-GIL\" ou PEP 703), você precisa usar uma versão específica do Python e passar uma flag especial durante o processo de configuração.\n\n### Versão Suportada\nO recurso está disponível a partir do **Python 3.13**. Em versões anteriores, não há suporte oficial para compilar sem GIL.\n\n---\n\n### Passo a Passo: Compilando Python Free-Threaded (Linux/macOS)\n\n#### 1. Instale as dependências de build\n```bash\n# Debian/Ubuntu\nsudo apt-get install build-essential libssl-dev zlib1g-dev \\\nlibbz2-dev libreadline-dev libsqlite3-dev wget curl llvm \\\nlibncursesw5-dev xz-utils tk-dev libxml2-dev libxmlsec1-dev \\\nlibffi-dev liblzma-dev\n\n# macOS (usando Home",
+   "s": 37.8
+  }
+ },
+ "ft_runtime": {
+  "pergunta": "Num Python free-threaded, como se liga e desliga o GIL em tempo de execucao?",
+  "nova": {
+   "resposta": "Na verdade, **não é possível ligar nem desligar o GIL (Global Interpreter Lock) em tempo de execução** no Python *free-threaded* (também conhecido como \"no-GIL\" ou PEP 703), porque **o GIL foi removido por completo**.\n\n### Explicação:\n\n1. **Python Free-Threaded (PEP 703)**:\n   - A partir do Python 3.13+, existe uma build experimental chamada `python3.13t` (ou similar) que roda **sem o GIL**.\n   - Nessa versão, **não há um GIL para ser ligado/desligado**, pois ele simplesmente não existe mais.\n   - O objetivo é permitir que múltiplas threads executem código Python simultaneamente sem bloqueio global.\n\n2. **Não há API para controlar o GIL**:\n   - No Python tradicional (com GIL), você",
+   "s": 43.7
+  },
+  "velha": {
+   "resposta": "Na verdade, **não é possível ligar nem desligar o GIL (Global Interpreter Lock) em tempo de execução** no Python free-threaded (também conhecido como \"no-GIL\" ou PEP 703).\n\n### Por quê?\n\nO Python free-threaded foi projetado para **remover completamente o GIL** do interpretador. Isso significa que:\n\n1. **Não existe um GIL para ligar/desligar**: O mecanismo de lock global foi eliminado da implementação do CPython.\n2. **A decisão é tomada em tempo de compilação**: Você escolhe entre uma build com GIL (tradicional) ou sem GIL (free-threaded) ao compilar o Python. Não há um flag dinâmico para alternar isso em runtime.\n3. **O objetivo é permitir paralelismo real**: Threads podem executar código Python simultaneamente em múltiplos núcleos de CPU,",
+   "s": 40.1
+  }
+ },
+ "checar_gil": {
+  "pergunta": "Em Python 3.13+, como verifico em runtime se o GIL esta ativo? De o codigo.",
+  "nova": {
+   "resposta": "A partir do **Python 3.13**, foi introduzido um novo flag de compilação (`--disable-gil`) que permite desativar o Global Interpreter Lock (GIL). Para verificar em tempo de execução se o GIL está ativo, você pode usar a função `sys._is_gil_enabled()`.\n\n### Código:\n\n```python\nimport sys\n\nif hasattr(sys, '_is_gil_enabled'):\n    gil_active = sys._is_gil_enabled()\nelse:\n    # Em versões anteriores ao 3.13 ou builds sem suporte, assume-se que o GIL está ativo por padrão\n    gil_active = True\n\nprint(f\"GIL ativo: {gil_active}\")\n```\n\n### Explicação:\n- `sys._is_gil_enabled()` é uma função interna adicionada no Python 3.13 para refletir se o build foi compilado com `--disable-gil` e se o GIL",
+   "s": 39.4
+  },
+  "velha": {
+   "resposta": "A partir do Python 3.13, foi introduzido o **Free-threaded build** (também conhecido como \"no-GIL\" ou \"nogil\"), que permite desativar o Global Interpreter Lock (GIL) para melhorar a paralelização em threads.\n\nPara verificar em runtime se o GIL está ativo (ou seja, se você está usando um build com GIL habilitado), você pode usar a função `sys._is_gil_enabled()`.\n\n### Código:\n\n```python\nimport sys\n\nif hasattr(sys, '_is_gil_enabled'):\n    gil_enabled = sys._is_gil_enabled()\n    if gil_enabled:\n        print(\"GIL está ATIVO (build padrão com GIL).\")\n    else:\n        print(\"GIL está DESATIVADO (free-threaded build / no-GIL).\")\nelse:\n    # Em versões anteriores ao 3.13 ou builds que",
+   "s": 35.7
+  }
+ },
+ "pep695_versao": {
+  "pergunta": "Em qual versao do Python entrou a sintaxe de parametro de tipo do PEP 695?",
+  "nova": {
+   "resposta": "A sintaxe de parâmetros de tipo introduzida pelo **PEP 695** (`type` statements) foi adicionada na versão **Python 3.12**.\n\n### Detalhes:\n- O **PEP 695** (\"Type Parameter Syntax\") permite declarar tipos genéricos diretamente nas definições de classes e funções, simplificando o uso de `Generic`, `TypeVar`, etc.\n- Exemplo da nova sintaxe (disponível a partir do Python 3.12):\n  ```python\n  class Stack[T]:\n      def __init__(self) -> None:\n          self.items: list[T] = []\n\n  def first_item[T](items: list[T]) -> T | None:\n      return items[0] if items else None\n  ```\n\nPortanto, você precisa estar usando **Python 3.12 ou superior** para utilizar essa funcionalidade nativamente.",
+   "s": 41.7
+  },
+  "velha": {
+   "resposta": "A sintaxe de parâmetros de tipo introduzida pelo **PEP 695** (`type` statements) foi adicionada na versão **Python 3.12**.\n\n### Detalhes:\n- **PEP 695**: *Type Parameter Syntax*\n- **Versão do Python**: **3.12** (lançada em outubro de 2023)\n- **Sintaxe nova**: Permite declarar parâmetros de tipo diretamente na definição de classes, funções e métodos, sem a necessidade de usar `typing.TypeVar` ou `Generic`.\n\n### Exemplo:\n```python\n# Antes (Python < 3.12)\nfrom typing import TypeVar, Generic\n\nT = TypeVar('T')\n\nclass Box(Generic[T]):\n    def __init__(self, item: T):\n        self.item = item\n\n# Depois (Python 3.12+)\nclass Box[T",
+   "s": 37.5
+  }
+ },
+ "pep695_geracao": {
+  "pergunta": "Escreva uma funcao Python generica chamada first que recebe uma lista e devolve o primeiro item. Use a sintaxe de parametro de tipo mais moderna disponivel.",
+  "nova": {
+   "resposta": "```python\nfrom typing import TypeVar, List\n\nT = TypeVar('T')\n\ndef first(lst: list[T]) -> T:\n    return lst[0]\n```",
+   "s": 9.2
+  },
+  "velha": {
+   "resposta": "```python\nfrom typing import TypeVar, List\n\nT = TypeVar('T')\n\ndef first(lst: list[T]) -> T:\n    return lst[0]\n```",
+   "s": 6.9
+  }
+ },
+ "pep649_314": {
+  "pergunta": "No Python 3.14, ainda e necessario `from __future__ import annotations`? Explique o que mudou.",
+  "nova": {
+   "resposta": "Não, no **Python 3.14** (e já a partir do **Python 3.12**), **não é mais necessário** usar `from __future__ import annotations`.\n\n### O que mudou?\n\nA mudança fundamental ocorreu com a implementação da **PEP 563** (Postponed Evaluation of Annotations) e sua evolução para se tornar o comportamento padrão em versões recentes:\n\n#### 1. Antes do Python 3.12:\n- As anotações de tipos eram avaliadas **imediatamente** na definição da função/classe.\n- Isso causava problemas quando você usava strings para referenciar classes não definidas ainda ou tipos genéricos complexos.\n- Para evitar isso, os desenvolvedores precisavam escrever:\n  ```python\n  from __future__ import annotations\n  ```\n  Isso fazia com que todas as anotações fossem tratadas como **strings**, adiando sua avaliação",
+   "s": 45.1
+  },
+  "velha": {
+   "resposta": "Não, no **Python 3.14** (e já a partir do **Python 3.12**), **não é mais necessário** usar `from __future__ import annotations`.\n\n### O que mudou?\n\nA mudança fundamental ocorreu com a implementação da **PEP 563** (Postponed Evaluation of Annotations) e, mais recentemente, a **PEP 649** (Lazy Evaluation of Annotations), mas o ponto-chave para sua pergunta é:\n\n#### ✅ A partir do Python 3.12:\n- As anotações de tipo (`type hints`) são agora **avaliadas de forma preguiçosa (lazy)** por padrão em todos os contextos.\n- Isso significa que as expressões nas anotações **não são avaliadas imediatamente** quando a função ou classe é definida, mas sim quando você explicitamente pede para inspecioná-las (por exemplo, usando `typing.get_type_h",
+   "s": 39.3
+  }
+ }
+}

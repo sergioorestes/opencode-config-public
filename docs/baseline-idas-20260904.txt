@@ -1,0 +1,67 @@
+medir-idas — 2026-09-04 11:38
+llama-server: ~/.local/share/llama-launcher/llama-server-ud4xl.log (10594529 bytes)
+opencode:     ~/.local/share/opencode/log/opencode.log (12856303 bytes)
+
+== RELÓGIO (acumulado no log) ==
+requests ....... 6132
+prompt eval ....     56186 s (21.9%)     9588274 tok   170.7 tok/s
+decode .........    199992 s (78.1%)      988029 tok    4.94 tok/s   <- controle
+total ..........    256178 s
+últimos 100 ..... decode 5.19 tok/s | prompt 174.0 tok/s | 23.4 s/request
+
+== PEDÁGIO POR IDA (prompt eval por tamanho, últimos 2000) ==
+  <=50 tok  n= 228  mediana     2941 ms   min     644 ms
+  51-200    n= 403  mediana     2908 ms   min    2548 ms
+  201-600   n= 404  mediana     3417 ms   min    2839 ms
+  601-2000  n= 574  mediana     6381 ms   min    3447 ms
+  >2000     n= 391  mediana    18351 ms   min    7694 ms
+
+== PROMPT CACHE (últimos 2000) ==
+  LCP similarity  n=1934
+     <=50 tok  n= 226  mediana     2945 ms
+     51-600    n= 807  mediana     3182 ms
+     >600      n= 901  mediana     7484 ms
+  LRU             n=  66
+     <=50 tok  n=   2  mediana     2005 ms
+     >600      n=  64  mediana    34115 ms
+  acerto ......... 5833 LCP / 299 LRU  (95.1%)
+
+== IDAS POR SESSÃO (métrica ALVO — opencode) ==
+  ses_f966ad784ffe…     agent=build        passos=0
+  ses_f96620305ffe…     agent=typescript   passos=34
+  ses_f964591a3ffe…     agent=typescript   passos=1
+  ses_f9643ef2effe…     agent=typescript   passos=1
+  ses_f9641c11effe…     agent=typescript   passos=0
+  ses_f9626eb99ffe…     agent=typescript   passos=280
+  ses_f95696f9affe…     agent=typescript   passos=5
+  ses_f95644829ffe…     agent=typescript   passos=13
+  ses_f95557447ffe…     agent=typescript   passos=8
+  ses_f95401598ffe…     agent=typescript   passos=28
+  ses_f9530abf7ffe…     agent=typescript   passos=6
+  ses_f95270082ffe…     agent=typescript   passos=58
+  ses_f93bfcecaffe…     agent=typescript   passos=28
+  ses_f93b721baffe…     agent=typescript   passos=24
+  ses_f93815b8fffe…     agent=typescript   passos=8
+
+  por agente (todas as sessões primárias do log):
+    build        n=  1  mediana     0 | média    0.0 | máx    0
+    dotnet       n= 16  mediana    10 | média   28.8 | máx  194
+    explore      n=  1  mediana     2 | média    2.0 | máx    2
+    plan         n=  5  mediana     0 | média    0.0 | máx    0
+    typescript   n= 16  mediana    18 | média   36.3 | máx  280
+
+  (fora da conta: 171 sessões auxiliares — title)
+
+── COMO ESTE ARQUIVO FOI FEITO ──────────────────────────────────────────────
+bin/medir-idas.sh, rodado ANTES de qualquer sessão com os prompts novos.
+Os prompts ganharam a regra de agrupar chamadas no mesmo dia (item (7) do
+`dotnet`, (8) do `typescript`, (10) do `python`); a sessão que estava no ar
+durante a medição (PID 12871) rodava a config ANTIGA, porque o opencode lê o
+config no boot. Então isto é baseline limpo.
+
+PARA COMPARAR: rode `bin/medir-idas.sh` depois de algumas sessões novas e olhe
+"idas por sessão" por agente. Confira o decode antes de concluir qualquer coisa:
+se ele saiu de ~4,94 tok/s, o ambiente mudou e a comparação não vale.
+
+O QUE A REGRA DEVE MOVER:  typescript mediana 18 | dotnet mediana 10
+O QUE ELA NÃO MOVE:        decode 4,94 tok/s (78% do relógio) — só troca de modelo.

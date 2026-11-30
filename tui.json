@@ -1,0 +1,9 @@
+{
+  "$schema": "https://opencode.ai/tui.json",
+  "plugin": [
+    "./plugins/pr-da-branch"
+  ],
+  "keybinds": {
+    "display_thinking": "<leader>d"
+  }
+}

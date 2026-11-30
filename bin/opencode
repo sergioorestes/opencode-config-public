@@ -1,0 +1,1141 @@
+#!/usr/bin/env bash
+# ESTE ARQUIVO É O ORIGINAL. `~/.local/bin/opencode` é um symlink para cá (2026-08-21; o
+# link morou em `~/bin` até 2026-08-27).
+#
+# POR QUE MUDOU DE ENDEREÇO: o `~/bin` inteiro desapareceu duas vezes em dez dias — em
+# 2026-08-18 e de novo entre aquele dia e 2026-08-21 — e nas duas não houve rastro nenhum.
+# Procurado e NÃO encontrado: `rm` em transcrito de sessão (Claude e opencode), cron, timer
+# de usuário, lixeira, sincronizador de nuvem, regra de `tmpfiles.d`, script de manutenção no
+# home. Testado e REFUTADO: sandbox do Claude Code (sonda escrita por dentro persiste por
+# fora) e reboot (`/home` é ext4 no disco, não tmpfs). A causa continua desconhecida — o que
+# se sabe é que `~/bin` não é lugar de guardar nada que não esteja versionado.
+#
+# COMO RESTAURAR quando sumir de novo (é uma linha, e o git tem o histórico):
+#   mkdir -p ~/.local/bin && ln -sf ~/.config/opencode/bin/opencode ~/.local/bin/opencode
+#
+# ── `opencode run -- "prompt"` TRAVA PARA SEMPRE SE O STDIN FICAR ABERTO — 2026-09-03 ──
+# Custou ~25 min em três execuções seguidas até ser isolado, porque o sintoma não parece um
+# travamento de argumento: o processo fica em S (sleeping), 0% de CPU, SEM conexão de rede,
+# e o log para em `init`/`cleanup` sem uma linha de erro, sem timeout e sem `message=stream`.
+# Nada indica a causa; parece rate limit de provedor, e foi assim que foi diagnosticado errado
+# duas vezes antes de alguém isolar a variável.
+#
+# A CONDIÇÃO É UM E: trava se `--` estiver presente E o stdin não fechar. Medido:
+#     sem `--`, stdin aberto ......... funciona
+#     com `--`, stdin aberto ......... TRAVA
+#     com `--`, `< /dev/null` ........ funciona (e a mensagem posicional chega igual)
+#     sem `--`, `< /dev/null` ........ funciona
+# Com `--` o `run` passa a esperar prompt no stdin ALÉM do posicional; num terminal o TTY
+# resolve na hora, mas em execução de fundo (`&`, systemd, agente) o pipe nunca dá EOF.
+#
+# O QUE FAZER: quem chamar `opencode run` de forma não interativa deve redirecionar —
+#   opencode run ... -- "prompt" < /dev/null
+# E o `--` só é necessário junto de `-f`, que é flag de array e engole o posicional sem ele.
+#
+# POR QUE NÃO HÁ GUARDA AQUI: redirecionar stdin no wrapper quebraria o TUI (que precisa do
+# stdin) e o uso legítimo `echo "prompt" | opencode run`. Uma guarda condicional teria de
+# adivinhar qual pipe vai fechar, que não é decidível em shell. Fica documentado em vez de
+# consertado — de propósito.
+#
+# O SINTOMA que denuncia a ausência é o rótulo do `/model` vir `Claude Opus 5.5 ()` — parêntese
+# vazio significa que ninguém declarou o perfil, ou seja, a entrada não passou por aqui e a
+# conta WORK está pagando. Com o symlink dangling o comando falha alto, em vez de
+# falhar calado na conta errada: é o modo de falha preferível dos dois.
+#
+# Editar SEMPRE esta cópia, nunca o symlink por outro caminho — e commitar.
+# OpenCode na conta Claude pessoal POR PADRÃO, com escolha explícita por flag (2026-08-12).
+#
+# POR QUE ISTO EXISTE. O rótulo "Claude Opus 5.5 (claude-personal)" do `/model` é só um
+# `name` cosmético em ~/.config/opencode/opencode.jsonc (bloco `provider.anthropic`) — ele
+# NÃO escolhe conta nenhuma. Quem escolhe é o plugin `opencode-claude-auth`, e no Linux ele
+# lê UM arquivo só: `$CLAUDE_CONFIG_DIR/.credentials.json`, caindo em `~/.claude` quando a
+# variável não existe — `dist/keychain.js:249`. O seletor multi-conta do plugin é exclusivo
+# do Keychain do macOS, e o schema do OpenCode não sabe definir variável de ambiente
+# (conferido chave por chave). Logo, a amarração só pode ser feita AQUI, no ambiente do
+# processo.
+#
+# `~/.claude` NÃO É A CONTA WORK, e este cabeçalho afirmou que era até 2026-09-03. A
+# de trabalho é `~/.claude-work` desde 2026-08-27 — a correção sempre esteve no `case` do
+# perfil, ~110 linhas abaixo, e o arquivo carregava as duas versões ao mesmo tempo. Quem lê
+# de cima para baixo achava a errada primeiro, e ela já custou uma análise inteira: numa
+# sessão de 2026-09-03 ela sustentou um "risco de a via local pagar na conta work"
+# que não existe, porque este wrapper SEMPRE fixa um perfil e o padrão é o pessoal. O
+# fallback do plugin segue existindo e apontando para `~/.claude`; o que mudou é que aquele
+# diretório hoje não tem `.credentials.json` nenhum, então cair nele não escolhe conta — vai
+# para modo API key, com o aviso que este arquivo emite mais abaixo.
+#
+# Antes disto, `opencode` puro e a extensão do VS Code rodavam na conta work apesar do
+# rótulo dizer "claude-personal" — comprovado pelo `~/.local/share/opencode/auth.json`, que o
+# plugin mantém sincronizado e que carregava o token de `~/.claude`.
+#
+# NÃO exporte `CLAUDE_CONFIG_DIR` no ~/.bashrc / ~/.profile para obter este efeito: é a MESMA
+# variável que o Claude Code lê, e exportá-la trocaria também o perfil padrão DELE. O escopo
+# tem de morrer neste processo — daí o wrapper.
+#
+# === ESCOLHER A CONTA NA LINHA DE COMANDO (2026-08-12) ===============================
+#   opencode --work           → conta WORK   (~/.claude-work)
+#   opencode --personal       → conta PESSOAL       (~/.claude-personal, o padrão)
+#   opencode --conta=work | --conta work            → idem, forma longa
+#   OPENCODE_CONTA=work opencode                    → mesma escolha, por ambiente
+#   opencode --gpt            → trinca GPT-6 (build Sol, plan Sol high,
+#                               compactação e `/escalar` fora do Claude); combina com a conta,
+#                               ver `_GPT`
+#
+# O `opencode` NÃO tem flag de conta (conferido em `opencode --help` da 1.18.x: existem
+# --pure, --model, --agent, ... e nada de conta) — a escolha acontece no AMBIENTE, antes de o
+# binário subir. Por isso a flag é consumida AQUI e some do `$@`: deixá-la passar faria o
+# yargs recusar o comando inteiro com "unknown argument".
+#
+# A variável de opt-in chama-se `OPENCODE_CONTA`, e NÃO `CLAUDE_CONFIG_DIR`, de propósito: o
+# wrapper continua a IGNORAR um `CLAUDE_CONFIG_DIR` herdado. Se um dia alguém exportar aquela
+# variável no shell (é a mesma que o Claude Code lê), o OpenCode não pode segui-la em
+# silêncio — a conta que paga tem de mudar só quando alguém pede, e o pedido é esta flag.
+#
+# Valor desconhecido ou flag repetida em conflito ABORTA (código 2). Cair num padrão aqui
+# seria pagar com a conta errada por causa de um erro de digitação — exatamente o incidente
+# que este arquivo existe para não repetir.
+#
+# Os aliases `oc-claude-work` / `oc-claude-personal` (~/.bashrc) PASSAM POR AQUI desde
+# 2026-08-27 — são `$HOME/.local/bin/opencode --work|--personal`. Antes chamavam o
+# binário real por caminho absoluto, e o custo disso não era o perfil (aquele eles
+# acertavam pelo env): era o `OPENCODE_CONFIG` mais abaixo, que só este arquivo exporta.
+# Sem ele, sessão aberta por alias num repo aderente perdia a chave
+# `instructions` e portanto as instruções compartilhadas INTEIRAS — inclusive a seção
+# "Não releia para redecidir". Medido em 27/08 com `debug config`: `instructions: None`
+# pelo binário cru contra a lista certa por aqui. Foi assim que a sessão que entrou em
+# laço de tool naquele dia rodou sem as regras anti-laço.
+#
+# PRECEDÊNCIA NO PATH — este arquivo só é alcançado porque `$HOME/.local/bin` foi posto na
+# frente tanto do `~/.bun/bin` (~/.bashrc, terminal) quanto do `~/.opencode/bin` (~/.profile,
+# sessão gráfica → extension host do VS Code). Mexeu na ordem lá, este wrapper vira decoração.
+#
+# O DIRETÓRIO MUDOU EM 2026-08-27, de `~/bin` para `~/.local/bin`: aquele nunca teve razão de
+# existir separado do caminho XDG, e como a guarda o recriava dois minutos depois de alguém
+# apagá-lo, o efeito visível era uma pasta `bin` reaparecendo sozinha no home. As duas linhas
+# de PATH (`~/.bashrc` e `~/.profile`) mudaram junto — é o que mantém este wrapper alcançável.
+
+_perfil=""
+_origem=""
+_explicito=0
+# `--gpt` (2026-09-17): a mesma trinca do alias, na família GPT-6 da assinatura ChatGPT
+# (plugin `opencode-openai-codex-auth`). Equivalência pedida pelo operador, por posto:
+#   plan ........ Claude Sonnet 5.5       ->  openai/gpt-6.1-terra variant `medium`
+#   build ....... alias (Opus 5.5)        ->  openai/gpt-6.1-terra
+#                                           padrão do `provider.openai` no opencode.jsonc)
+#   compaction .. Claude Haiku 5.5      ->  openai/gpt-6-luna variant `low`
+# Sol/Terra/Luna são os três degraus da família (topo/meio/rápido), como Opus/Sonnet/Haiku.
+# A flag conta como pedido explícito (`_explicito=1`) porque todo o ramo do alias — mslearn e
+# tools de grafo no `build`, compactação fora do modelo da sessão — vale igual para ela; a
+# conta Claude continua sendo escolhida por `--work`/`--personal` (padrão: pessoal) e só pesa
+# nos postos que seguem em Claude (`/escalar`, por exemplo).
+_GPT=0
+
+_escolher() {
+  # $1 = perfil pedido, $2 = de onde veio (para a mensagem de erro)
+  case "$1" in
+    work|personal) ;;
+    *)
+      echo "opencode: conta desconhecida '$1' (use work ou personal) — vinda de $2" >&2
+      exit 2 ;;
+  esac
+  if [ -n "$_perfil" ] && [ "$_perfil" != "$1" ]; then
+    echo "opencode: pedidos de conta em conflito ($_origem pede '$_perfil', $2 pede '$1')" >&2
+    exit 2
+  fi
+  _perfil="$1"
+  _origem="$2"
+  _explicito=1
+}
+
+[ -n "${OPENCODE_CONTA:-}" ] && _escolher "$OPENCODE_CONTA" "OPENCODE_CONTA"
+
+# Varre TODOS os argumentos, não só o primeiro: `opencode run "msg" --work` é tão natural
+# quanto `opencode --work run "msg"`. A comparação é EXATA, então um `--work` dentro de uma
+# mensagem entre aspas (um elemento só do argv, "explique --work") não é confundido com a
+# flag. Depois de `--` nada é interpretado, como manda a convenção.
+_args=()
+_fim_das_flags=0
+while [ $# -gt 0 ]; do
+  if [ "$_fim_das_flags" -eq 1 ]; then
+    _args+=("$1"); shift; continue
+  fi
+  case "$1" in
+    --) _fim_das_flags=1; _args+=("$1"); shift ;;
+    --work)     _escolher work     "a flag --work";     shift ;;
+    --personal) _escolher personal "a flag --personal"; shift ;;
+    --gpt)      _GPT=1; _explicito=1; shift ;;
+    --conta=*)  _escolher "${1#--conta=}" "a flag --conta"; shift ;;
+    --conta)
+      if [ $# -lt 2 ]; then
+        echo "opencode: --conta exige um valor (work ou personal)" >&2
+        exit 2
+      fi
+      _escolher "$2" "a flag --conta"; shift 2 ;;
+    *) _args+=("$1"); shift ;;
+  esac
+done
+set -- "${_args[@]+"${_args[@]}"}"
+
+# Seções MCP e Quota (opencode-quota 6.x) começam recolhidas em toda sessão, a pedido do operador.
+_estado_tui="${XDG_STATE_HOME:-$HOME/.local/state}/opencode/latest/tui"
+mkdir -p "$_estado_tui"
+printf '%s\n' '{"open":false}' > "$_estado_tui/plugin.opencode.sidebar.mcp.view.json"
+printf '%s\n' '{"open":false}' > "$_estado_tui/plugin.slkiser.opencode-quota.sidebar.json"
+
+# Sem pedido explícito, o padrão é a conta PESSOAL — é o comportamento desde 2026-08-10 e a
+# razão de o wrapper existir.
+[ -z "$_perfil" ] && _perfil="personal"
+
+case "$_perfil" in
+  # VALIDADO CONTRA A API em 2026-08-27, depois da correção abaixo: `opencode --work run
+  # --model anthropic/claude-haiku-4-5` respondeu normalmente. O access token do perfil já
+  # estava VENCIDO (`expiresAt` às 18:12, chamada às 19:12) e mesmo assim passou, sem
+  # rotacionar nada — o `.credentials.json` saiu byte-idêntico do teste, então a corrida de
+  # refresh com uma sessão do Claude Code no mesmo perfil NÃO disparou aqui. Não re-testar
+  # sem motivo: o teste gasta da assinatura work.
+  #
+  # `~/.claude-work`, e NÃO `~/.claude` (corrigido em 2026-08-27). O `~/.claude` existe
+  # nesta máquina mas está SEM `.credentials.json` — a conta work mudou de
+  # endereço quando o Claude Code passou a usar `CLAUDE_CONFIG_DIR=~/.claude-work`, e
+  # este mapeamento ficou para trás. O sintoma era mudo: `--work` apontava para um
+  # diretório sem credencial, então o plugin caía no fallback em vez de falhar alto.
+  # Descoberto ao converter os aliases do ~/.bashrc para passarem por aqui: eles usavam
+  # `~/.claude-work` e o wrapper `~/.claude`, e as duas metades não podiam estar certas.
+  work)     _config_dir="$HOME/.claude-work"     ; _rotulo="claude-work" ;;
+  personal) _config_dir="$HOME/.claude-personal" ; _rotulo="claude-personal" ;;
+esac
+
+# AS DUAS LINHAS ANDAM JUNTAS: a primeira escolhe a conta, a segunda diz no `/model` qual foi
+# a escolhida (rótulo `{env:OPENCODE_PERFIL_CLAUDE}` em ~/.config/opencode/opencode.jsonc).
+# Mudou uma, muda a outra — rótulo fixo divorciado da variável foi exatamente o que fez o
+# seletor anunciar "claude-personal" enquanto a conta WORK pagava a chamada.
+export CLAUDE_CONFIG_DIR="$_config_dir"
+export OPENCODE_PERFIL_CLAUDE="$_rotulo"
+
+# Aviso, não aborto: sem `.credentials.json` o plugin não acha conta nenhuma e cai em modo
+# API key, com o `/model` ainda exibindo o rótulo pedido. Ficar calado aqui devolveria o
+# mesmo tipo de mentira que o rótulo fixo dava. Não aborta porque o login pode ser feito
+# depois, de dentro da sessão (`claude` naquele perfil).
+[ -r "$_config_dir/.credentials.json" ] || \
+  echo "opencode: AVISO — $_config_dir/.credentials.json não existe ou não é legível; a conta '$_rotulo' não vai autenticar." >&2
+
+# PAT DO AZURE DEVOPS EM VARIÁVEL, NUNCA NO COMANDO (2026-09-22). O 27B colava o token literal em
+# cada `curl` da REST do ADO — 6 vezes numa sessão só —, e cada comando fica gravado no
+# `opencode.db`. `AZURE_DEVOPS_EXT_PAT` é a variável que o `az devops` já lê sozinho, e o
+# `AGENTS.md` manda o `curl` usar `-u ":$AZURE_DEVOPS_EXT_PAT"`. O valor sai do
+# `~/.git-credentials`, que o git já usa para o push no ADO: uma fonte só, e nenhum literal aqui
+# (este repo é publicado). O PAT é permanente por decisão do operador — isto não o troca, só o
+# tira do texto dos comandos.
+if [ -z "${AZURE_DEVOPS_EXT_PAT:-}" ] && [ -r "$HOME/.git-credentials" ]; then
+  _pat_ado=$(sed -n 's#^https://[^:@]*:\([^@]*\)@dev\.azure\.com.*#\1#p' "$HOME/.git-credentials" | head -1)
+  [ -n "$_pat_ado" ] && export AZURE_DEVOPS_EXT_PAT="$_pat_ado"
+  unset _pat_ado
+fi
+
+# === CONFIG COMPARTILHADA POR GRUPO DE REPOSITÓRIOS (2026-08-27) =====================
+#
+# Regras que se repetiriam palavra por palavra em vários repositórios (MCP de projeto,
+# permissões de `run`, tratamento de `**/*.db`) moram num `opencode.jsonc` compartilhado, e é
+# ESTA variável que o entrega — não o config global, e não o `findUp`.
+#
+# POR QUE NÃO O CONFIG GLOBAL: o schema do OpenCode tem 36 chaves de topo e NENHUMA aceita
+# recorte por projeto ou caminho. O que entra em ~/.config/opencode/opencode.jsonc vale em
+# todo repositório da máquina.
+#
+# POR QUE NÃO BASTA O ARQUIVO NO DIRETÓRIO PAI: o loader sobe a árvore procurando
+# `opencode.json{,c}`, mas PARA NA RAIZ DO WORKTREE DO GIT (`files("opencode", directory,
+# worktree)`). Um arquivo no diretório pai dos clones fica ACIMA da parada e nunca é lido de
+# dentro deles — medido em 2026-08-27.
+#
+# `OPENCODE_CONFIG` é a única brecha que existe, e ela cai na CAMADA CERTA: o loader aplica
+# global -> OPENCODE_CONFIG -> projeto. Isso importa porque o avaliador de permissão é
+# `findLast` (vale a ÚLTIMA regra que casar), então o `"*": "allow"` mora no arquivo
+# compartilhado e as regras estreitas de cada repo, que vêm depois, vencem.
+#
+# O RECORTE É POR DIRETÓRIO e é o que impede isto de virar config global por outro nome. Um
+# `OPENCODE_CONFIG` herdado do ambiente é RESPEITADO: quem o exportou de propósito sabe o que
+# quer, e sobrescrevê-lo aqui em silêncio seria o mesmo tipo de mentira que o rótulo fixo do
+# `/model` dava.
+#
+# QUAIS REPOS E QUAL ARQUIVO: `REPOS_ADERENTES` e `OPENCODE_CONFIG_COMPARTILHADA`, carregados
+# por `bin/repos-aderentes.sh` a partir de um arquivo LOCAL não versionado — este repositório
+# é publicado e não cita repositório nenhum. Sem arquivo local, nada é compartilhado.
+if [ -z "${OPENCODE_CONFIG:-}" ]; then
+  # Lista ausente = NENHUMA adesão, e o wrapper segue funcionando: é a mesma direção
+  # fail-safe do `-r` abaixo, e o aviso diz o que se perdeu.
+  _lista="$HOME/.config/opencode/bin/repos-aderentes.sh"
+  REPOS_ADERENTES=()
+  if [ -r "$_lista" ]; then
+    # shellcheck source=repos-aderentes.sh
+    . "$_lista"
+  else
+    echo "opencode: AVISO — $_lista não existe ou não é legível; nenhum repo recebe as regras compartilhadas." >&2
+  fi
+  _compartilhado="${OPENCODE_CONFIG_COMPARTILHADA:-}"
+
+  for _r in ${REPOS_ADERENTES[@]+"${REPOS_ADERENTES[@]}"}; do
+    case "$PWD/" in
+      "$_r"/*)
+      # Ausente = o repo volta a valer só pelo config de projeto, sem erro nenhum. O aviso
+      # fica porque a falha seria silenciosa, com as permissões apenas ficando mais frouxas.
+      if [ -n "$_compartilhado" ] && [ -r "$_compartilhado" ]; then
+        export OPENCODE_CONFIG="$_compartilhado"
+      else
+        echo "opencode: AVISO — config compartilhada '${_compartilhado:-<OPENCODE_CONFIG_COMPARTILHADA vazia>}' não existe ou não é legível; $_r perde as regras compartilhadas." >&2
+      fi
+      break
+        ;;
+    esac
+  done
+  unset _compartilhado _lista _r
+fi
+
+# === `mslearn` LIGADO PELO ALIAS (2026-09-01) ========================================
+# `oc-claude-work` / `oc-claude-personal` sobem com o MCP `mslearn` (doc oficial da
+# Microsoft) LIGADO; `opencode` puro sobe com ele desligado. Pedido do operador.
+#
+# O DEFAULT DESLIGADO NÃO MUDOU e continua morando no `opencode.jsonc` global
+# (`mcp.mslearn.enabled: false`, desligado em 29/08 por medição: zero chamadas em 3.038
+# tool calls). O que este bloco faz é LEVANTAR a chave nas sessões de conta paga, onde o
+# modelo é o Claude Opus 5.5 e ~1,2 KB de schema não disputam a janela com nada — que é
+# exatamente o oposto da situação que desligou o servidor (o Qwen3.8 local, com prefixo
+# de 12k tokens e teto de contexto apertado).
+#
+# O CANAL É `OPENCODE_CONFIG_CONTENT`, e a escolha foi MEDIDA em 2026-09-01, não deduzida:
+#   - ele MESCLA por cima do config global, não substitui — com o JSON abaixo, o
+#     `debug config` devolve `enabled: true` E mantém os 9 agentes, o `roslyn`, o
+#     `instructions` do trabalho e o filtro `mslearn*`/`mslearn_microsoft_docs_*`;
+#   - `OPENCODE_CONFIG` NÃO servia: já está ocupado logo acima pelos repos de trabalho e
+#     aceita UM caminho só — `:`/`,`/`;` fazem o arquivo ser ignorado EM SILÊNCIO
+#     (medido: `instructions` volta `None`);
+#   - `{env:...}` no `enabled` não foi tentado porque o campo é booleano e a substituição
+#     do OpenCode produz string.
+#
+# ELE VENCE O CONFIG DE PROJETO, e isso é DECISÃO, não efeito colateral (operador,
+# 2026-09-01): um repo de trabalho declara `mcp.mslearn.enabled: false` no `opencode.jsonc`
+# dele e, aberto por alias, sobe com o servidor LIGADO assim mesmo — medido, `False` sem
+# esta variável e `True` com ela. A regra é uma só e não tem exceção por repositório; o
+# `opencode.jsonc` daquele repo carrega a nota dizendo que o veto dele só vale para o
+# `opencode` puro, senão o `false` ali seria letra morta sem nada avisando. Essa nota é
+# VERSIONADA desde 2026-09-01: o arquivo dela mora em
+# um arquivo versionado na config e o repo tem só um symlink —
+# ela é a única explicação do `false` e vivia fora de git, no repo que o ignora.
+#
+# A CONDIÇÃO É `_explicito`, a MESMA do modelo pré-selecionado logo abaixo — ou seja,
+# `--work`/`--personal` digitado à mão e `OPENCODE_CONTA=` também ligam. Não há como um
+# alias se distinguir do comando que ele expande, e nem faz sentido tentar: quem escolheu
+# a conta que paga é quem este bloco atende.
+#
+# HERDADO É RESPEITADO (mesma direção do `OPENCODE_CONFIG` acima): quem exportou a
+# variável de propósito sabe o que quer, e sobrescrevê-la aqui apagaria a config dela
+# inteira — a variável é um JSON só, não há como mesclar em shell sem virar programa.
+# O aviso existe porque o efeito perdido é silencioso: o `mslearn` simplesmente não sobe.
+# AS VIAS `typescript` E `python` FICAM DE FORA (2026-09-03). Pedido do operador:
+# `--agent typescript` e `--agent python` sobem com o `mslearn` DESLIGADO, mesmo por alias.
+# As duas são vias do modelo local e os prompts delas já mandam confirmar no DISCO em vez de
+# em MCP de documentação — o `typescript` lê `node_modules/**/*.d.ts`, o `python` roda o
+# interpretador do projeto e o `pyright` —, então subir o servidor ali só gastaria janela com
+# schema que o prompt proíbe usar. No `python` o desperdício é ainda mais nítido: o
+# `opencode.jsonc` global já nega os três nomes (`mslearn*` e os dois
+# `mslearn_microsoft_docs_*`) em `agent.python.tools`, ou seja o servidor subiria sem NENHUMA
+# tool chegando à sessão, cobrando só as instruções que ele injeta no system prompt. Note que
+# a injeção passa a mandar `false` EXPLÍCITO em vez de não injetar nada: assim o veto vale
+# também sobre um `opencode.jsonc` de projeto que ligue o servidor, que é a mesma direção do
+# bloco acima (o alias vence o config de projeto, nas duas pontas).
+#
+# O casamento é pelas DUAS formas que o yargs aceita (`--agent python` e
+# `--agent=python`); não existe forma curta (`opencode --help` da 1.18.27 lista
+# `--agent` sem `-a`).
+# O NOME DO AGENTE VIRA VARIÁVEL (2026-09-03), porque o bloco da compactação lá embaixo
+# precisa do mesmo valor: uma varredura só decide as duas coisas. A decisão do `typescript`
+# saiu de dentro do laço e virou um teste sobre `_AGENTE_PEDIDO` — o que, de quebra, faz o
+# ÚLTIMO `--agent` vencer, como o yargs já fazia com a flag repetida.
+_MSLEARN_DO_ALIAS=true
+_AGENTE_PEDIDO=""
+# HERDADO DO AMBIENTE É INTOCÁVEL, e o teste tem de ser feito ANTES do primeiro export —
+# depois dele a variável existe de qualquer jeito e a origem fica indistinguível. Todos os
+# blocos abaixo já respeitam essa regra avisando em vez de sobrescrever; o bloco do
+# `context7`, lá no fim, é o único que precisa da resposta longe do ponto onde ela ainda
+# pode ser obtida.
+_CONFIG_VEIO_DO_AMBIENTE=0
+[ -n "${OPENCODE_CONFIG_CONTENT:-}" ] && _CONFIG_VEIO_DO_AMBIENTE=1
+_proximo_e_agente=0
+for _a in ${1+"$@"}; do
+  if [ "$_proximo_e_agente" -eq 1 ]; then
+    _AGENTE_PEDIDO="$_a"
+    _proximo_e_agente=0
+    continue
+  fi
+  case "$_a" in
+    --agent) _proximo_e_agente=1 ;;
+    --agent=*) _AGENTE_PEDIDO="${_a#--agent=}" ;;
+  esac
+done
+case "$_AGENTE_PEDIDO" in typescript|python) _MSLEARN_DO_ALIAS=false ;; esac
+unset _proximo_e_agente _a
+
+#
+# OS LITERAIS SÃO ESTÁTICOS, e a duplicação é DELIBERADA: o bloco (5b) do
+# `conferir-config.sh` lê estas strings do arquivo com `json.loads` para conferir a janela
+# do modelo de compactação. Montar o JSON com interpolação de shell (`'"'"'"$VAR"'"'"'`) faz o
+# parse falhar, e o efeito não é um erro — é a checagem CALAR, que é o mesmo modo de falha
+# que criou aquele bloco. Um `if` com dois literais inteiros é o preço de manter a guarda
+# enxergando.
+# OS FRAGMENTOS DE `OPENCODE_CONFIG_CONTENT` (2026-09-30). Até esta data eram 16 literais JSON
+# completos, um por combinação de conta, `--gpt`, `mslearn` e compactação, e esquecer uma
+# chave em um deles era o modo de falha (o `compilador` morava em dois). Cada pedaço é
+# declarado UMA vez aqui e `_cfg_compor` monta o conteúdo por merge profundo, na ordem dada.
+# O `conferir-config.sh` confere os `_CFG_*` (modelos existem, templates batem com o
+# opencode.jsonc, slot de compactação tem janela) — nome fora desse padrão fica sem guarda.
+# entrada `mcp` inteira: v2 descarta a que vem sem `type` (2026-10-20)
+_CFG_MSLEARN_ON='{"mcp":{"mslearn":{"type":"remote","url":"https://learn.microsoft.com/api/mcp","enabled":true}}}'
+_CFG_MSLEARN_OFF='{"mcp":{"mslearn":{"type":"remote","url":"https://learn.microsoft.com/api/mcp","enabled":false}}}'
+_CFG_CONTEXT7_ON='{"mcp":{"context7":{"type":"local","command":["npx","-y","@upstash/context7-mcp@4.0.6"],"enabled":true}}}'
+_CFG_CONTEXT7_OFF='{"mcp":{"context7":{"type":"local","command":["npx","-y","@upstash/context7-mcp@4.0.6"],"enabled":false}}}'
+_CFG_BUILD_DO_ALIAS='{"agent":{"build":{"tools":{"mslearn*":true,"mslearn_microsoft_docs_search":true,"mslearn_microsoft_docs_fetch":true,"cbm_search_graph":true,"cbm_trace_path":true}}}}'
+_CFG_COMPACTA_HAIKU='{}'
+_CFG_COMPACTA_9B='{}'
+_CFG_COMPACTA_LUNA='{}'
+_CFG_GPT='{"agent":{"plan":{"model":"openai/gpt-6.1-terra","variant":"medium"}},"command":{"escalar":{"template":"Pergunta que o modelo local desta sessão não alcança (conhecimento posterior ao C# 12 / Python 3.12, ou decisão de arquitetura com muitos lados): $ARGUMENTS\n\nResponda em Português do Brasil, começando pela conclusão. Cite arquivo:linha do repositório quando embasar algo em código daqui. NÃO HÁ servidor de documentação montado nesta máquina (o `mslearn` está desligado desde 2026-08-29 — ver o bloco `mcp`), então a fonte verificável é o DISCO: `docs/csharp14-net10.md`, `docs/python312.md`, `node_modules/**/*.d.ts`, o `.csproj`/`global.json`/`pyproject.toml` do projeto e o CHANGELOG do pacote. Se a resposta depender de versão de biblioteca e o disco não responder, diga em que versão você está se baseando e que não confirmou.","model":"openai/gpt-6.1-terra","description":"Manda a pergunta ao GPT-6.1 Terra quando o modelo local não alcança (custa cota ChatGPT)"}}}'
+_cfg_compor() {
+  OPENCODE_CONFIG_CONTENT=$(python3 -c '
+import json, sys
+def fundir(a, b):
+    for k, v in b.items():
+        a[k] = fundir(a.get(k, {}), v) if isinstance(v, dict) and isinstance(a.get(k), dict) else v
+    return a
+cfg = {}
+for pedaco in sys.argv[1:]:
+    cfg = fundir(cfg, json.loads(pedaco))
+print(json.dumps(cfg, ensure_ascii=False, separators=(",", ":")))
+' "$@")
+  export OPENCODE_CONFIG_CONTENT
+}
+
+_CONTEUDO_ALIAS="$_CFG_MSLEARN_ON"
+_CFG_BUILD_SE_MSLEARN="$_CFG_BUILD_DO_ALIAS"
+if [ "$_MSLEARN_DO_ALIAS" = false ]; then
+  _CONTEUDO_ALIAS="$_CFG_MSLEARN_OFF"
+  _CFG_BUILD_SE_MSLEARN='{}'
+fi
+if [ "$_explicito" -eq 1 ]; then
+  if [ -z "${OPENCODE_CONFIG_CONTENT:-}" ]; then
+    export OPENCODE_CONFIG_CONTENT="$_CONTEUDO_ALIAS"
+  else
+    echo "opencode: AVISO — OPENCODE_CONFIG_CONTENT veio do ambiente; o mslearn NÃO será ligado pelo alias." >&2
+  fi
+fi
+
+# Há DOIS OpenCode instalados nesta máquina e eles divergem de versão: o do bun (global npm,
+# atualizado com frequência) e o de `~/.opencode/bin` (instalador oficial, parado no 1.18.11
+# em 2026-08-10). Preferimos o do bun por ser o mais novo e o que o terminal já usava; o outro
+# fica de reserva para o wrapper não virar comando quebrado se o global do bun for removido.
+# `exec` para não deixar um bash pendurado entre o terminal e o TUI (sinais e código de saída
+# passam direto).
+# === MODELO PRÉ-SELECIONADO PELO ALIAS (2026-09-01) ==================================
+# `oc-claude-work` / `oc-claude-personal` abrem no **Claude Opus 5.5** da conta escolhida;
+# `opencode` puro abre no **Qwen3.8 27B** local. Pedido do operador, e a razão é a mesma
+# que criou este wrapper: quem digita o alias está dizendo qual conta paga — abrir num
+# modelo local ali obriga a trocar no `/model` toda vez, e esquecer a troca no sentido
+# oposto é o erro caro (a sessão paga sem ninguém ter pedido).
+#
+# FOI OPUS 5 ATÉ 2026-09-11, SONNET 5 ATÉ 2026-09-16, OPUS 5 ATÉ 2026-09-17, SONNET 5 NO
+# PRÓPRIO 17/09 E VOLTOU AO OPUS 5 — as cinco trocas são pedido do operador. O `build` que o
+# alias pré-seleciona abre em Opus 5 no esforço PADRÃO do modelo (nenhum `variant` é
+# injetado), e o `plan` continua com `claude-agent/sonnet` FIXO no `opencode.jsonc` — e
+# `-m` continua vencendo esta pré-seleção.
+#
+# O RÓTULO QUE O `/model` MOSTRA passa a ser `Claude Opus 5.5 (claude-work)` ou
+# `Claude Opus 5.5 (claude-personal)`, conforme a flag; a conta continua vindo do `case` do
+# perfil lá em cima, e não deste literal.
+#
+# A PRÉ-SELEÇÃO VALE MESMO COM `--agent`, e isto está MEDIDO, não deduzido — era a dúvida que
+# motivou a troca. O `~/.local/share/opencode/opencode.db` tem, nos últimos 45 dias lidos em
+# 2026-09-11, 910 mensagens de assistente com `agent: "typescript"` e `providerID/modelID` =
+# `anthropic/claude-sonnet-5`, ao lado de 5.310 no `llamacpp/qwen3.8-27b`. Ou seja `--model`
+# sobrescreve o `model` do agente primário mesmo quando esse agente declara modelo próprio, e
+# `oc-claude-personal --agent typescript` NÃO sobe o 27B local. Quem quer a via local usa
+# `opencode` puro, que não recebe injeção nenhuma e continua abrindo no 27B.
+#
+# O CANAL É `--model`, e não config: MEDIDO em 2026-09-01, o que o TUI pré-seleciona NÃO é
+# o `model` de topo do `opencode.jsonc` (`claude-agent/sonnet`) — é o `model` do AGENTE
+# primário. Num projeto novo, `opencode` puro abre em `Build · Qwen3.8 27B` porque
+# `agent.build.model` é `llamacpp/qwen3.8-27b`. Não existe `OPENCODE_MODEL` (varridas as
+# 83 variáveis `OPENCODE_*` do binário 1.18.25), e mexer em `agent.build.model` valeria
+# para TODA invocação, inclusive `run` e subagente. `--model` é o único lever por chamada.
+#
+# O `opencode` PURO NÃO recebe injeção NENHUMA, de propósito: ele já abre no Qwen3.8 pelo
+# `agent.build.model`, que é a fonte única daquele valor. Injetar o mesmo modelo aqui
+# criaria um segundo lugar para manter em sincronia, e o dia em que os dois divergissem o
+# wrapper venceria calado.
+#
+# COMPORTAMENTO MEDIDO, para não assustar: `--model` sobrescreve o modelo do agente
+# PRIMÁRIO e mais nada. Com `--work --model claude-agent/opus`, Tab leva a
+# `Dotnet · Qwen3.8 27B` (o agente tem modelo próprio) e o Tab seguinte a
+# `Plan · Claude Sonnet 5.5 (claude-work)`. E a escolha NÃO fica gravada: `opencode` puro
+# aberto DEPOIS, no mesmo projeto, volta a `Build · Qwen3.8 27B`.
+#
+# POR QUE A LISTA DE SUBCOMANDOS: `--model` é global só na aparência. `opencode --model X
+# debug config` e `opencode --model X serve` são RECUSADOS (a 1.18.25 responde com o help
+# do subcomando e sai != 0) — só o TUI e o `run` o aceitam, e por isso `run` está FORA da
+# lista. O casamento é EXATO, então `--prompt "run os testes"` (um argv só) não casa;
+# o preço é um diretório de projeto chamado exatamente como um subcomando perder a
+# pré-seleção, que é o lado barato do erro (cai no comportamento de hoje).
+_MODELO_DO_ALIAS="claude-agent/opus"
+# Modelo padrão do alias oc-codex-work: GPT-6.2 Sol, variante medium.
+_MODELO_DO_ALIAS_GPT="openai/gpt-6.2-sol#medium"
+
+# O VALOR do `--model` também é guardado (2026-09-03): o bloco da compactação lá embaixo
+# precisa saber QUAL modelo vai subir, não só que alguém pediu um. As duas formas de valor
+# separado (`-m X` e `--model X`) exigem o mesmo truque de "próximo argumento" do laço do
+# `--agent`, e o valor capturado sai do teste de subcomando — `-m debug` pede um modelo
+# chamado `debug`, não o subcomando `debug`.
+_tem_modelo=0
+_tem_subcomando=0
+_eh_run=0
+_MODELO_PEDIDO=""
+_proximo_e_modelo=0
+for _a in ${1+"$@"}; do
+  if [ "$_proximo_e_modelo" -eq 1 ]; then
+    _MODELO_PEDIDO="$_a"
+    _proximo_e_modelo=0
+    continue
+  fi
+  case "$_a" in
+    -m|--model) _tem_modelo=1; _proximo_e_modelo=1 ;;
+    --model=*) _tem_modelo=1; _MODELO_PEDIDO="${_a#--model=}" ;;
+    run) _eh_run=1 ;;
+    completion|acp|mcp|attach|debug|providers|auth|agent|upgrade|update|uninstall|serve|web|models|stats|export|import|github|pr|session|plugin|plug|db|api|mini|pair|reload|service)
+      _tem_subcomando=1 ;;
+  esac
+done
+
+# `-m` explícito do usuário SEMPRE vence: a injeção é conveniência, não política.
+if [ "$_explicito" -eq 1 ] && [ "$_tem_modelo" -eq 0 ] && [ "$_tem_subcomando" -eq 0 ]; then
+  # O `plan` FICA FORA DA PRÉ-SELEÇÃO (2026-09-11), pedido do operador no mesmo dia em que o
+  # `oc-claude-work --agent plan` tem de abrir em `claude-agent/sonnet`. O
+  # `--model` só alcança o agente PRIMÁRIO, então lançar o `plan` por `--agent` o tornava
+  # primário e o Sonnet passava por cima do modelo próprio dele — medido ao vivo em 11/09,
+  # `plan · claude-sonnet-5-5` no banner e no banco. Tab para o `plan` dentro de uma sessão do
+  # alias nunca teve esse efeito: ali ele não é primário e já ficava em Sonnet.
+  #
+  # O RAMO NÃO INJETA OPUS, ele NÃO INJETA NADA, e a diferença importa: o `agent.plan.model`
+  # do `opencode.jsonc` passa a ser a fonte única daquele valor, em vez de um segundo lugar
+  # para manter em sincronia — mesmo raciocínio que mantém o `opencode` puro sem injeção. O
+  # `_MODELO_DO_PLAN` logo abaixo continua existindo só para o slot de compactação e para o
+  # bloco (5f) do `conferir-config.sh`, que reprova o dia em que o `plan` mudar de modelo sem
+  # a lista mudar junto — é essa guarda que torna seguro não repetir o literal aqui.
+  #
+  # O RESTO DO BLOCO CONTINUA VALENDO para o `plan`: a injeção de `agent.compaction.model`
+  # logo abaixo é o que manda a compactação dele para o Haiku, que é justamente o caso que a
+  # metade mais antiga da regra do operador nomeia (sessão em Opus não compacta em si mesma).
+  if [ "$_AGENTE_PEDIDO" != plan ]; then
+    if [ "$_GPT" -eq 1 ]; then
+      set -- --model "$_MODELO_DO_ALIAS_GPT" ${1+"$@"}
+    else
+      set -- --model "$_MODELO_DO_ALIAS" ${1+"$@"}
+    fi
+  fi
+
+  # === O SLOT DE COMPACTAÇÃO SEGUE O MODELO (2026-09-02) ==============================
+  # Pedido do operador: sessão no Claude Opus 5.5 compacta no Haiku 5.5; qualquer outro
+  # modelo compacta em SI MESMO. A segunda metade é NATIVA, e é por isso que o
+  # `agent.compaction.model` saiu do `opencode.jsonc` global em vez de ganhar um valor
+  # novo. Lido no binário 1.18.26, no ponto que escolhe o modelo da compactação:
+  #
+  #   let m = agent.get("compaction"),
+  #       q = m.model ? getModel(m.model.providerID, m.model.modelID)
+  #                   : getModel(sessao.model.providerID, sessao.model.modelID)
+  #
+  # Campo ausente => modelo da sessão. Com o campo fixo, o que acontecia era o inverso do
+  # pedido nas duas pontas: sessão local pagando compactação no Haiku, e Opus 5.5 compactando
+  # onde o slot estivesse apontando naquela semana (o histórico está no `conferir-config.sh`).
+  #
+  # A CONDIÇÃO É A DESTE `if`, e NÃO `_explicito` sozinho: o que decide é o MODELO que vai
+  # subir, não a conta que paga. `opencode --work -m llamacpp/qwen3.8-27b` tem conta
+  # explícita e não leva Haiku nenhum — a linha acima não pré-selecionou o Opus, então
+  # aquela sessão compacta no próprio 27B (ctx 49.152, contra a maior compactação real já
+  # medida, 27.679 tokens).
+  #
+  # NÃO DÁ PARA SEGUIR A TROCA NO `/model`, e isto é limite da API, não escolha: o modelo
+  # de compactação é lido do config a cada compactação e nenhum hook do
+  # `@opencode-ai/plugin` 1.18.26 o alcança — `experimental.session.compacting` só troca
+  # prompt/contexto e `chat.params` só mexe em temperature/topP/maxOutputTokens. Quem subir
+  # por alias e trocar para o 27B no TUI segue compactando no Haiku. É o preço de decidir
+  # no lançamento, e o lançamento é o único lugar que existe.
+  #
+  # HERDADO É RESPEITADO, mesma direção do bloco do `mslearn`: só reescrevemos a variável
+  # se ela ainda for exatamente a que ESTE script montou. Veio de fora, fica como veio — o
+  # aviso já saiu lá em cima.
+  #
+  # O `mslearn` DO AGENTE `build` TAMBÉM SEGUE O MODELO (2026-09-03), e é por isso que ele
+  # é levantado AQUI dentro e não no bloco lá de cima. O `opencode.jsonc` nega os três nomes
+  # (`mslearn*` e os dois `mslearn_microsoft_docs_*`) no `build`, que é o agente PRIMÁRIO
+  # padrão: sem isto, `opencode` puro no Qwen3.8 carregaria ~1,2 KB de schema que o prompt
+  # daquela via manda não usar. Só que o alias NÃO troca de agente — ele troca o MODELO do
+  # primário (`--model`, logo acima) —, então a sessão paga abre em `Build · Claude Opus 5.5`,
+  # e um veto estático no `build` deixaria o servidor de pé sem nenhuma tool chegando à
+  # sessão, além de quebrar o comando `/mslearn`, que roda no agente corrente. A condição é
+  # a deste `if`, a mesma da compactação: quem decide é o MODELO que vai subir, não a conta.
+  # `opencode --work -m llamacpp/qwen3.8-27b` não levanta nada — o `build` continua local e
+  # continua sem mslearn.
+  #
+  # OS TRÊS NOMES, não só o `mslearn*`: o bloco `tools` global nega o wildcard e reabilita
+  # os dois nomes específicos, e o específico vence o curinga. Levantar só o curinga deixaria
+  # o par `false` do `build` de pé e o efeito seria zero.
+  #
+  # Dois literais inteiros de novo, pelo motivo do comentário lá de cima. O ramo do veto
+  # (`typescript`/`python`) não carrega o `build`: com o servidor desligado, filtro de tool
+  # daqueles agentes não muda nada, e o literal mais curto é o que a guarda lê melhor.
+  #
+  # AS DUAS TOOLS DE GRAFO DO `cbm` PEGAM CARONA NO MESMO RAMO (2026-09-05), e pelo mesmo
+  # raciocínio do `mslearn`: `cbm_search_graph` (1.045 tok) e `cbm_trace_path` (815) ficam
+  # negadas no `tools` global porque estouram a folga do Qwen3.8, e a condição deste `if` é
+  # justamente "o modelo que vai subir é pago", onde 1.860 tokens são 0,9% de 200k. Só o
+  # `build` — no ramo do veto o agente corrente é `typescript`/`python`, e ali as tools de
+  # grafo continuam fora de propósito: aquelas vias são desenhadas para o modelo local.
+  # O `plan` não precisa de nada aqui: ele tem Sonnet FIXO e libera as duas no `opencode.jsonc`.
+  #
+  # O RAMO `--gpt` (2026-09-17) é o mesmo par de literais com a trinca GPT: compactação na
+  # Terra (`variant: medium` desde 2026-09-22) e o `plan` levado à Terra
+  # em `medium` — o `agent.plan.model` do opencode.jsonc segue Sonnet, e é esta injeção que o
+  # troca só nas sessões `--gpt`. O `/escalar` vai junto para a Terra: sessão `--gpt` não
+  # gasta a cota Claude nem para a segunda opinião. O `build` ganha as mesmas
+  # tools do ramo Claude, pelo mesmo motivo (Terra tem janela suficiente).
+  if [ "${OPENCODE_CONFIG_CONTENT:-}" = "$_CONTEUDO_ALIAS" ] && [ "$_GPT" -eq 1 ]; then
+    _cfg_compor "$_CONTEUDO_ALIAS" "$_CFG_COMPACTA_LUNA" "$_CFG_GPT" "$_CFG_BUILD_SE_MSLEARN"
+  elif [ "${OPENCODE_CONFIG_CONTENT:-}" = "$_CONTEUDO_ALIAS" ]; then
+    _cfg_compor "$_CONTEUDO_ALIAS" "$_CFG_COMPACTA_HAIKU" "$_CFG_BUILD_SE_MSLEARN"
+  fi
+fi
+
+# === O QWEN3.8 E OS MODELOS CLAUDE COBERTOS COMPACTAM FORA DE SI (2026-09-03) =========
+# Segunda metade da regra do bloco acima, e pedido do operador: a sessão local do 27B para
+# de compactar em si mesma. MEDIDO no `~/.local/share/opencode/opencode.db`, sobre as
+# compactações realmente gravadas — `llamacpp/qwen3.8-27b` tem mediana de 232,5 s (p90
+# 458,4 s, máx 1509,3 s, n=53) contra 21,9 s do Haiku (p90 42,4 s, n=126). As 53 do 27B
+# somam 257 min de espera BLOQUEANTE em 8 sessões, ~32 min por sessão; as mesmas 53 no
+# Haiku dariam ~19 min. De quebra a medida confirma os ~4 tok/s dos prompts: 965 tokens de
+# saída em 232 s.
+#
+# E A PROPORÇÃO, para este bloco não vender mais do que entrega: no mesmo banco, os 5.227
+# turnos do `llamacpp/qwen3.8-27b` somam 74,1 h de parede, e a compactação é 6,2% disso. O
+# que esta injeção recupera são ~4 h de 74 h. Os outros 94% são o modelo — 3,4 tok/s e 48 s
+# por turno, contra 46 s por turno do Opus 5 entregando 4,3× mais token no mesmo tempo
+# (14,6 tok/s, 993 turnos, $84,77 de cota equivalente no período). O banco também registra
+# 43 `MessageAbortedError` no 27B contra 6 no Opus: a espera está sendo abortada no Esc.
+# Nada disso desfaz a troca, que é barata e certa; só diz que a alavanca de TEMPO desta
+# máquina não é a compactação, é qual via recebe o trabalho — decisão do operador, não deste
+# arquivo.
+#
+# NÃO É JANELA, e por isso não é o incidente do `qwen2.5-coder-1.5b-cpu`: o 27B tem ctx
+# 49.152, acima do piso de 32.768 do `conferir-config.sh` e da maior compactação já medida
+# (27.679). Ele não trunca nem devolve o resumo anterior — só é lento.
+#
+# O QUE SE PAGA: a via local deixa de ser offline. ~$0,0185 por compactação pelo cálculo do
+# OpenCode (as 126 do Haiku somam $2,335), e em OAuth de assinatura isso é COTA, não fatura.
+# A conta é a PESSOAL, sem depender de ninguém digitar nada: o wrapper sempre escolhe um
+# perfil (`_perfil=personal` quando não há pedido), então a via local não tem como cair na
+# conta work por omissão.
+#
+# O OPUS TAMBÉM ENTRA POR AQUI (2026-09-03), e não só pelo bloco do alias: aquele só cobre
+# `--work`/`--personal` SEM `-m`. Ficavam de fora `opencode --agent plan` e
+# `opencode --work -m claude-agent/sonnet`, que são sessões Sonnet compactando em si
+# mesma — o oposto da metade mais antiga da regra do operador. Com as duas listas abaixo a
+# regra fica inteira e num lugar só: compacta no Haiku tudo que sobe em Opus 5.5, no Sonnet 5.5
+# ou no 27B local.
+#
+# O ALCANCE É O PROCESSO, NÃO A SESSÃO RAIZ, e isto corrige a leitura óbvia das listas
+# abaixo: `OPENCODE_CONFIG_CONTENT` vale para o processo inteiro e o slot é lido do config a
+# cada compactação, então SUBAGENTE HERDA. Um `geral`/`editor`/`explore` disparado de um
+# lançamento coberto compacta no Haiku também, mesmo rodando em Ollama. Está no banco, de
+# antes de o slot sair do `opencode.jsonc`: 44 compactações no Haiku em sessões FILHAS cujo
+# pai era `llamacpp/qwen3.8-27b`. Quem compacta em si mesma é só a sessão RAIZ aberta direto
+# num modelo Ollama — via que não é lançada aqui desde 2026-08-26, quando o `build` passou
+# ao 27B.
+# O que este bloco NÃO faz no caminho do `-m` explícito é levantar as tools do `mslearn` no
+# `build`, como o ramo do alias faz. É comportamento de antes, não regressão daqui.
+#
+# AS LISTAS SÃO UM SEGUNDO LUGAR PARA MANTER EM SINCRONIA — é a mesma objeção que o bloco do
+# `--model` faz a injetar modelo aqui, e ela é aceita por falta de alternativa: o slot de
+# compactação é UM valor global, lido a cada compactação, e nenhum hook do
+# `@opencode-ai/plugin` o alcança. Não há como condicioná-lo ao modelo em runtime, então
+# quem decide é o lançamento.
+#
+# QUEM SEGURA A SINCRONIA É O BLOCO (5f) DO `conferir-config.sh`, e é por isso que as listas
+# são VARIÁVEIS em vez de padrões soltos no `case`: ele lê estas três linhas do arquivo e
+# reprova o commit em que um agente do config passar a ter um destes dois modelos sem entrar
+# na lista, ou em que um agente listado deixar de ter o modelo que a lista promete. Sem essa
+# guarda o esquecimento não dá erro nenhum — dá a compactação de 4 min de volta, calada, que
+# é o mesmo modo de falha mudo que criou o bloco (5b). Aviso não é mecanismo.
+_MODELO_LOCAL="llamacpp/qwen3.8-27b"
+_AGENTES_DO_LOCAL="build dotnet python typescript general explore"
+# `compaction` SAIU em 2026-09-09, no mesmo dia em que entrou: o `agent.compaction.model` do
+# config desceu de `anthropic/claude-sonnet-5` para `anthropic/claude-haiku-4-5`, e a guarda do
+# bloco (5f) do `conferir-config.sh` confere nos DOIS sentidos — todo nome listado aqui tem de
+# ter o `_MODELO_DO_ALIAS`, e o agente `compaction` não tem mais. Manter o nome reprovava o
+# commit. Como ele NUNCA é agente primário (ninguém lança `opencode --agent compaction`), o
+# `case` abaixo não muda de resultado com a saída, do mesmo jeito que não mudava com a entrada.
+#
+# ESTE PARÁGRAFO VENCEU no mesmo dia, e fica corrigido em vez de apagado. Ele dizia que a
+# injeção tinha virado no-op porque passou a injetar o Haiku, que já era o padrão do config.
+# Deixou de ser verdade quando o `_COMPACTA_NO_9B` entrou: para as sessões do 27B a injeção
+# passa a pôr `compactor/qwen35-9b`, que NÃO é o padrão do config — é o wrapper que troca o
+# slot, por sessão, e o `agent.compaction.model` do `opencode.jsonc` segue no Haiku para todo
+# o resto. Para o `plan`/Sonnet a injeção continua sendo Haiku sobre Haiku, e aí sim é no-op
+# quanto ao slot; o bloco continua valendo de qualquer forma porque também decide
+# `mcp.mslearn.enabled`.
+_AGENTES_DO_ALIAS=""
+# O alias voltou ao Opus 5 em 2026-10-14, mas nenhum agente estático declara esse modelo no
+# config resolvido: ele é aplicado dinamicamente ao agente primário. A lista vazia registra
+# esse fato e continua sob a checagem bidirecional do bloco (5f) do `conferir-config.sh`.
+# O `plan` permanece Sonnet 5.5 e, por isso, continua no par próprio abaixo.
+_MODELO_DO_PLAN="claude-agent/sonnet"
+_AGENTES_DO_PLAN="plan"
+_COMPACTA_NO_HAIKU=0
+# `_COMPACTA_NO_9B` separa o que o `_COMPACTA_NO_HAIKU` sozinho não distinguia (2026-09-09):
+# ele liga para o 27B **e** para o `plan`, que roda Sonnet com 200k de janela. Mandar a
+# compactação de uma sessão paga para um modelo local de CPU seria trocar 21,9 s por
+# ~8 min sem nenhum motivo — a sessão já paga rede e assinatura de qualquer jeito.
+# O compactor local existe para a sessão que escolheu NÃO gastar assinatura, que é a do
+# 27B. Por isso são duas flags e não um `if` dentro da injeção.
+#
+# OS `~8 min` ACIMA ERAM ESTIMATIVA E FICARAM CURTOS — MEDIDO EM 2026-09-10. O número veio
+# antes de o caminho do 9B rodar em volume; agora ele tem log próprio. As 13 compactações do
+# dia, lidas do `llama-server-compactor.log` com `prompt eval` + `eval` conferindo com o
+# `total time` que o servidor reporta:
+#
+#   total no dia ....... 148,7 min  (102,1 de prefill + 46,6 de geração)
+#   mediana ............  11,6 min por chamada
+#   máxima .............  24,0 min  (conferida contra o relógio do log: ocupou a subida toda)
+#
+# Ou seja a troca real é 21,9 s contra 11,6 min de mediana, não contra 8. E o tempo é quase
+# todo BLOQUEANTE, como este arquivo já dizia: cruzando os períodos ocupados dos dois
+# servidores pelo relógio de parede, em 78% do tempo de compactação o 27B NÃO está
+# computando — ele espera. Só 22% (36 min no dia) tem os dois computando junto.
+#
+# ISTO NÃO PEDE REVERTER NADA. A decisão de não gastar assinatura na sessão que escolheu não
+# gastá-la continua de pé, e o bloco de 03/09 acima já mostra que a compactação é 6,2% da
+# parede do 27B. O que muda é a ENTRADA da conta, para quem for refazê-la não partir de 8 min.
+_COMPACTA_NO_9B=0
+# `_COMPACTA_NA_LUNA`: a família GPT usa na compactação o degrau equivalente ao Haiku 5.5.
+_COMPACTA_NA_LUNA=0
+if [ -n "$_MODELO_PEDIDO" ]; then
+  # `-m` explícito manda, na mesma direção do bloco acima. É o caso que o operador nomeou:
+  # `opencode --work -m llamacpp/qwen3.8-27b`.
+  case "$_MODELO_PEDIDO" in
+    "$_MODELO_LOCAL") _COMPACTA_NO_HAIKU=1; _COMPACTA_NO_9B=1 ;;
+    "$_MODELO_DO_ALIAS"|"$_MODELO_DO_PLAN") _COMPACTA_NO_HAIKU=1 ;;
+    "$_MODELO_DO_ALIAS_GPT"|openai/gpt-6.2-sol|openai/gpt-6-luna|openai/gpt-6.1-terra) _COMPACTA_NA_LUNA=1 ;;
+  esac
+elif [ "$_explicito" -eq 0 ]; then
+  # Sem `-m` e sem a pré-seleção do alias, quem manda é o `model` do agente primário.
+  # Vazio = `build`, o padrão do `opencode` puro.
+  case " $_AGENTES_DO_LOCAL $_AGENTES_DO_ALIAS $_AGENTES_DO_PLAN " in
+    *" ${_AGENTE_PEDIDO:-build} "*) _COMPACTA_NO_HAIKU=1 ;;
+  esac
+  case " $_AGENTES_DO_LOCAL " in
+    *" ${_AGENTE_PEDIDO:-build} "*) _COMPACTA_NO_9B=1 ;;
+  esac
+fi
+
+# QUATRO literais inteiros, pelo motivo dos outros dois: o bloco (5b) do `conferir-config.sh`
+# lê estas strings com `json.loads` e confere a janela do slot — ele varre TODAS as
+# atribuições, então literal novo entra na conferência em vez de escapar dela. Os dois
+# últimos preservam o que o alias já tinha posto na variável, porque
+# `--work -m llamacpp/qwen3.8-27b` passa pelos dois blocos. Aqui o `build` NÃO ganha as tools
+# do mslearn, ao contrário do ramo do Opus: neste caminho ele continua local, e o prompt
+# daquela via manda ler o disco em vez de MCP.
+#
+# O RAMO SIMPLES TAMBÉM VETA O `mslearn` (2026-09-08), e isto fecha um buraco real. O
+# `_MSLEARN_DO_ALIAS` é decidido lá em cima para `typescript|python` e até agora só era LIDO
+# no ramo do alias; `opencode --agent typescript`, sem `--work`, caía aqui e subia o servidor
+# remoto do `mslearn` com as duas tools negadas em `agent.typescript.tools` — conexão a
+# learn.microsoft.com por sessão para capacidade ZERO. Medido em 2026-09-08 resolvendo a
+# config deste caminho: `mcp.mslearn.enabled=True` com `mslearn_microsoft_docs_*` em `false`.
+# Não é regressão antiga: até 2026-09-08 o servidor estava `enabled: false` no `opencode.jsonc`
+# e nada disso custava; ligá-lo para a via `dotnet` é que expôs as outras.
+# O nome da variável ficou estreito (ela decide a VIA, não só o alias) e não foi trocado de
+# propósito — renomear mexeria em quatro pontos e no comentário do bloco de varredura, sem
+# mudar comportamento nenhum.
+if [ "$_COMPACTA_NO_HAIKU" -eq 1 ]; then
+  if [ -z "${OPENCODE_CONFIG_CONTENT:-}" ]; then
+    # AQUI O TESTE É `dotnet`, NÃO `_MSLEARN_DO_ALIAS` (2026-09-08). Neste ramo TUDO roda
+    # local e só a via `dotnet` tem as tools do `mslearn` ligadas em `agent.*.tools`; para
+    # todas as outras o servidor subiria sem entregar tool nenhuma. Inverter o teste — ligar
+    # só para `dotnet` em vez de desligar para uma lista — faz a regra dizer o invariante em
+    # vez de enumerar exceções, e cobre `plan` e `build` de graça.
+    #
+    # POR QUE NÃO BASTA PÔR `build` NO `case` DO `_MSLEARN_DO_ALIAS`, que era o conserto
+    # óbvio: `_AGENTE_PEDIDO` fica VAZIO quando ninguém passa `--agent`, e o `opencode` puro
+    # (o lançamento mais comum) cai justamente aí — o default `build` só existe dentro do
+    # `${_AGENTE_PEDIDO:-build}` do bloco de cima. E usar esse mesmo default no `case`
+    # compartilhado ATROPELARIA o ramo do alias, onde `opencode --work` também chega com
+    # agente vazio e onde dar `mslearn` ao `build` é DELIBERADO (ele roda em Opus, com 200k
+    # de janela). Por isso a decisão é por ramo, e não numa variável só.
+    # OITO literais inteiros agora, pelo mesmo motivo de sempre: o bloco (5b) do
+    # `conferir-config.sh` varre estas strings com `json.loads` e confere a janela do slot.
+    # Montar o JSON com variável faria a guarda parar de ler — o estrago mudo que ela existe
+    # para pegar. Por isso o ramo é duplicado em vez de parametrizado.
+    _slot="$_CFG_COMPACTA_HAIKU"; [ "$_COMPACTA_NO_9B" -eq 1 ] && _slot="$_CFG_COMPACTA_9B"
+    _mcp="$_CFG_MSLEARN_OFF"; [ "${_AGENTE_PEDIDO:-build}" = dotnet ] && _mcp='{}'
+    _cfg_compor "$_mcp" "$_slot"
+  elif [ "${OPENCODE_CONFIG_CONTENT:-}" = "$_CONTEUDO_ALIAS" ]; then
+    # O modelo local explícito mantém o compactador 9B também quando lançado por alias.
+    _slot="$_CFG_COMPACTA_HAIKU"; [ "$_COMPACTA_NO_9B" -eq 1 ] && _slot="$_CFG_COMPACTA_9B"
+    _cfg_compor "$_CONTEUDO_ALIAS" "$_slot"
+  else
+    echo "opencode: AVISO — OPENCODE_CONFIG_CONTENT veio do ambiente; a compactação do Qwen3.8 NÃO será redirecionada ao Haiku." >&2
+  fi
+fi
+
+# O PAR GPT DO BLOCO ACIMA. No OpenCode v2 os fragmentos de compactação são vazios: o hook
+# `compaction` do `llama-launcher.ts` escolhe Luna `low` para sessões Terra e Sol. As variáveis
+# permanecem para a composição do wrapper e para as guardas que ainda leem esse contrato.
+if [ "$_COMPACTA_NA_LUNA" -eq 1 ]; then
+  if [ -z "${OPENCODE_CONFIG_CONTENT:-}" ]; then
+    _mcp="$_CFG_MSLEARN_OFF"; [ "${_AGENTE_PEDIDO:-build}" = dotnet ] && _mcp='{}'
+    _cfg_compor "$_mcp" "$_CFG_COMPACTA_LUNA"
+  elif [ "${OPENCODE_CONFIG_CONTENT:-}" = "$_CONTEUDO_ALIAS" ]; then
+    _cfg_compor "$_CONTEUDO_ALIAS" "$_CFG_COMPACTA_LUNA"
+  else
+    echo "opencode: AVISO — OPENCODE_CONFIG_CONTENT veio do ambiente; a compactação do GPT NÃO será redirecionada à Luna." >&2
+  fi
+fi
+
+# === `context7` DESLIGADO NAS VIAS QUE NEGAM AS TOOLS (2026-09-12) ====================
+# Simétrico ao bloco do `mslearn` acima, e pelo mesmo motivo: subir servidor para entregar
+# ZERO tool é custo sem entrega. A diferença de grau é que o `context7` é `local` (stdio),
+# então o desperdício é um `npx @upstash/context7-mcp` por sessão — processo e handshake,
+# não uma ida à rede. Menor que o do `mslearn`, e ainda assim sem contrapartida.
+#
+# A LISTA É DE QUEM NEGA, NUNCA DE QUEM ENTREGA, e a inversão é deliberada: o bloco `tools`
+# GLOBAL do `opencode.jsonc` liga `context7_resolve-library-id` e `context7_query-docs`, de
+# modo que todo agente SEM bloco `tools` próprio herda as duas ligadas — o `plan` é
+# exatamente esse caso, e é o que quebraria se a lista fosse de quem entrega. Escrita como
+# está, um agente novo que herde o global continua com o servidor; só perde quem está
+# nomeado aqui. O padrão é LIGADO, e o desligamento é a exceção explícita.
+#
+# `${_AGENTE_PEDIDO:-build}` PELA MESMA RAZÃO DO BLOCO DO `mslearn`: sem `--agent` a
+# variável fica vazia e o lançamento cai no primário `build`, que nega as duas.
+#
+# A MESCLA É TEXTUAL para não pôr um `python3` no caminho quente: este bloco roda em TODO
+# lançamento, e o `conferir-config.sh` — que parseia JSON de verdade — roda sob demanda. A
+# expansão usada é POSIX de propósito, embora o shebang seja `bash`. As duas formas
+# cobertas são as únicas que os literais acima produzem: com `"mcp":{` já aberto, e sem.
+# Qualquer terceira forma cai no `*)` e AVISA em vez de gerar JSON quebrado em silêncio.
+#
+# A GUARDA (5b) CONTINUA ENXERGANDO: ela lê os literais ESTÁTICOS do arquivo com
+# `json.loads` procurando `agent.compaction.model`, e esta mescla não toca nesse ramo nem
+# reescreve os literais — acrescenta uma chave em `mcp` no valor já montado.
+_CONTEXT7_DA_VIA=true
+case "${_AGENTE_PEDIDO:-build}" in
+  build|dotnet|general|explore|geral|editor) _CONTEXT7_DA_VIA=false ;;
+esac
+
+if [ "$_CONTEXT7_DA_VIA" = false ] && [ "$_CONFIG_VEIO_DO_AMBIENTE" -eq 1 ]; then
+  echo "opencode: AVISO — OPENCODE_CONFIG_CONTENT veio do ambiente; o context7 NÃO será desligado." >&2
+elif [ "$_CONTEXT7_DA_VIA" = false ]; then
+  _C7="${_CFG_CONTEXT7_OFF#\{\"mcp\":\{}"
+  _C7="${_C7%\}\}}"
+  case "${OPENCODE_CONFIG_CONTENT:-}" in
+    ''|'{}')
+      export OPENCODE_CONFIG_CONTENT="{\"mcp\":{$_C7}}"
+      ;;
+    '{"mcp":{'*)
+      export OPENCODE_CONFIG_CONTENT="{\"mcp\":{$_C7,${OPENCODE_CONFIG_CONTENT#\{\"mcp\":\{}"
+      ;;
+    '{'*)
+      export OPENCODE_CONFIG_CONTENT="{\"mcp\":{$_C7},${OPENCODE_CONFIG_CONTENT#\{}"
+      ;;
+    *)
+      echo "opencode: AVISO — OPENCODE_CONFIG_CONTENT em formato inesperado; o context7 NÃO será desligado." >&2
+      ;;
+  esac
+  unset _C7
+fi
+
+# roslyn ligado na via `dotnet` (2026-11-18): o liga por projeto sumiu com o rename dos repos
+_CFG_ROSLYN_ON='{"mcp":{"roslyn":{"type":"local","command":["cwm-roslyn-navigator"],"environment":{"Logging__LogLevel__Default":"None"},"enabled":true,"timeout":180000}}}'
+if [ "${_AGENTE_PEDIDO:-build}" = dotnet ] && [ "$_CONFIG_VEIO_DO_AMBIENTE" -eq 1 ]; then
+  echo "opencode: AVISO — OPENCODE_CONFIG_CONTENT veio do ambiente; o roslyn NÃO será ligado." >&2
+elif [ "${_AGENTE_PEDIDO:-build}" = dotnet ]; then
+  _RS="${_CFG_ROSLYN_ON#\{\"mcp\":\{}"
+  _RS="${_RS%\}\}}"
+  case "${OPENCODE_CONFIG_CONTENT:-}" in
+    ''|'{}') export OPENCODE_CONFIG_CONTENT="{\"mcp\":{$_RS}}" ;;
+    '{"mcp":{'*) export OPENCODE_CONFIG_CONTENT="{\"mcp\":{$_RS,${OPENCODE_CONFIG_CONTENT#\{\"mcp\":\{}" ;;
+    '{'*) export OPENCODE_CONFIG_CONTENT="{\"mcp\":{$_RS},${OPENCODE_CONFIG_CONTENT#\{}" ;;
+    *) echo "opencode: AVISO — OPENCODE_CONFIG_CONTENT em formato inesperado; o roslyn NÃO será ligado." >&2 ;;
+  esac
+  unset _RS
+fi
+
+# === OS TRÊS SUBAGENTES DO CBM VOLTAM A ALCANÇAR O GRAFO — 2026-09-16 =====================
+# `agents/codebase-memory.md`, `-scout.md` e `-auditor.md` são escritos pelo `install`/`update`
+# do binário, com `"*": deny` e `allow` para `codebase-memory-mcp_*` — as tools do registro
+# duplicado que o bloco acima desliga. O registro vivo é o `cbm`, então os três ficavam só com
+# read/grep/glob. MEDIDO em 16/09 com a sessão filha no `opencode.db`: o scout chamado por
+# `task` não recebeu `cbm_list_projects`, improvisou com `glob` e respondeu "1 projeto" (são 25).
+#
+# POR QUE AQUI E NÃO NO `opencode.jsonc`: ORDEM. A permissão é avaliada pela ÚLTIMA regra que
+# casa, e a mescla põe as chaves do `opencode.jsonc` ANTES das do markdown — o `"*": deny` do
+# `.md` fica por último e vence os `allow`. Foi tentado e medido: config resolvida certa, tool
+# ausente em execução. O `OPENCODE_CONFIG_CONTENT` entra DEPOIS do markdown, e com ele a mesma
+# sessão filha chamou `cbm_list_projects` e respondeu 25. De quebra, o instalador não alcança.
+#
+# A LISTA ESPELHA O MARKDOWN, tool por tool, pelo nome do registro vivo — nem mais, nem menos.
+# Se um update do cbm mudar os `.md` (versionados desde um commit anterior, a mudança aparece no
+# `git status`), refaça: `grep -o 'codebase-memory-mcp_[a-z_]*' agents/codebase-memory*.md`.
+#
+# A mescla é textual pelo mesmo motivo dos blocos acima (nada de `python3` no caminho quente).
+# Depois do bloco do duplicado o conteúdo sempre começa com `{"mcp":{`; ele pode ou não trazer
+# `"agent":{`, e os dois casos são cobertos. Qualquer outra forma avisa em vez de gerar JSON
+# quebrado.
+if [ "$_CONFIG_VEIO_DO_AMBIENTE" -eq 1 ]; then
+  echo "opencode: AVISO — OPENCODE_CONFIG_CONTENT veio do ambiente; os subagentes do cbm NÃO serão religados ao grafo." >&2
+else
+  _cbm_perm() {
+    local _p="" _t
+    for _t in "$@"; do _p="$_p\"cbm_$_t\":\"allow\","; done
+    printf '{"permission":{%s}}' "${_p%,}"
+  }
+  _CBM_COMPLETO="search_graph trace_path get_code_snippet query_graph get_architecture search_code get_graph_schema list_projects index_status detect_changes check_index_coverage"
+  _CBM_SCOUT="search_graph trace_path get_code_snippet get_architecture list_projects index_status check_index_coverage"
+  # shellcheck disable=SC2086  # a separação por espaço é o ponto
+  _CBM_AG="\"codebase-memory\":$(_cbm_perm $_CBM_COMPLETO),\"codebase-memory-auditor\":$(_cbm_perm $_CBM_COMPLETO),\"codebase-memory-scout\":$(_cbm_perm $_CBM_SCOUT)"
+  case "${OPENCODE_CONFIG_CONTENT:-}" in
+    *',"agent":{}'*)
+      export OPENCODE_CONFIG_CONTENT="${OPENCODE_CONFIG_CONTENT%%,\"agent\":\{\}*},\"agent\":{$_CBM_AG}${OPENCODE_CONFIG_CONTENT#*,\"agent\":\{\}}"
+      ;;
+    *',"agent":{'*)
+      export OPENCODE_CONFIG_CONTENT="${OPENCODE_CONFIG_CONTENT%%,\"agent\":\{*},\"agent\":{$_CBM_AG,${OPENCODE_CONFIG_CONTENT#*,\"agent\":\{}"
+      ;;
+    '{"mcp":{'*'}')
+      export OPENCODE_CONFIG_CONTENT="${OPENCODE_CONFIG_CONTENT%\}},\"agent\":{$_CBM_AG}}"
+      ;;
+    *)
+      echo "opencode: AVISO — OPENCODE_CONFIG_CONTENT em formato inesperado; os subagentes do cbm NÃO serão religados ao grafo." >&2
+      ;;
+  esac
+  unset -f _cbm_perm
+  unset _CBM_COMPLETO _CBM_SCOUT _CBM_AG
+fi
+
+# === OS PROMPTS DOS AGENTES DO CBM VOLTAM A CITAR `cbm_*` — 2026-09-27 ====================
+# O bloco acima conserta a PERMISSÃO, que é o que decide execução. Falta o TEXTO. Os mesmos
+# três `.md` — mais as cópias em `skills/codebase-memory/agents/`, que o instalador também
+# grava — mandam o modelo usar `search_graph`, `trace_path` e `get_code_snippet`: nomes NATIVOS,
+# que não existem em sessão nenhuma desta máquina, porque aqui o servidor é registrado como
+# `cbm` e o nome da tool é `<registro>_<nome>`. Não é permissão, é instrução: o modelo tenta o
+# nome errado, recebe `invalid` e queima o turno.
+#
+# A renomeação foi feita à mão em 2026-09-27 (commit anterior) e NÃO sobrevive ao
+# `install`/`update`, pela mesma razão do bloco do duplicado: quem escreve os arquivos é o
+# binário. Então ela deixa de ser gesto manual e passa a fazer parte do lançamento.
+#
+# DIFERENÇA EM RELAÇÃO AOS BLOCOS ACIMA: lá o alvo é o AMBIENTE, justamente onde o instalador
+# não chega; aqui o alvo é ARQUIVO, que ele alcança — então em vez de blindar, a correção é
+# idempotente e roda a cada subida. E `_CONFIG_VEIO_DO_AMBIENTE` NÃO entra: quem monta o config
+# por fora não deixa de precisar do prompt certo.
+#
+# CUSTO NO CAMINHO LIMPO: um `grep -l` em seis arquivos de ~2 KB. O `perl` só é chamado no dia
+# do update, quando há o que consertar. As `permission` do frontmatter são reescritas junto, de
+# graça, mas são inertes lá — o `"*": deny` do próprio markdown vence por ordem, e é por isso
+# que o religamento de verdade mora no bloco anterior.
+_CBM_MD_SUJOS=$(grep -l 'codebase-memory-mcp_' \
+  "$HOME/.config/opencode/agents/codebase-memory.md" \
+  "$HOME/.config/opencode/agents/codebase-memory-scout.md" \
+  "$HOME/.config/opencode/agents/codebase-memory-auditor.md" \
+  "$HOME/.config/opencode/skills/codebase-memory/agents/codebase-memory.md" \
+  "$HOME/.config/opencode/skills/codebase-memory/agents/codebase-memory-scout.md" \
+  "$HOME/.config/opencode/skills/codebase-memory/agents/codebase-memory-auditor.md" \
+  2>/dev/null) || true
+if [ -n "$_CBM_MD_SUJOS" ]; then
+  # A ORDEM DAS TRÊS SUBSTITUIÇÕES IMPORTA. (1) prefixa o nome NU da prosa, e `\b` não casa
+  # depois de `_`, então o frontmatter — que neste momento ainda diz
+  # `codebase-memory-mcp_search_graph` — fica intacto aqui. (2) o frontmatter. (3) a frase que
+  # nomeia o servidor. Invertida, a (1) rodaria sobre `cbm_search_graph` e produziria
+  # `cbm_cbm_search_graph`.
+  # shellcheck disable=SC2086  # um arquivo por linha, e nome de arquivo aqui não tem espaço
+  perl -0pi \
+    -e 's/\b(search_graph|trace_path|get_code_snippet|query_graph|get_architecture|get_graph_schema|index_status|detect_changes|check_index_coverage|search_code|list_projects)\b/cbm_$1/g;' \
+    -e 's/codebase-memory-mcp_/cbm_/g;' \
+    -e 's/Use codebase-memory-mcp in the exact graph project\./Use the cbm MCP server in the exact graph project./g;' \
+    $_CBM_MD_SUJOS
+  echo "opencode: os prompts dos agentes do cbm voltaram ao nome nativo (install/update do binário) e foram reapontados para \`cbm_*\`: $(echo "$_CBM_MD_SUJOS" | wc -l) arquivo(s)." >&2
+fi
+unset _CBM_MD_SUJOS
+
+# PLUGIN QUE NÃO CARREGA (2026-09-30): a marca é escrita pelo `avisa-plugin-quebrado.sh`, de
+# hora em hora, e some quando o problema some. Um teste de arquivo — custo zero na subida.
+_MARCA_PLUGIN="$HOME/.local/share/opencode-plugins/.plugin-quebrado"
+if [ -s "$_MARCA_PLUGIN" ]; then
+  echo "opencode: AVISO — plugin com problema de carga: não carrega, ou carrega sem estar declarado (detalhe em ~/.local/share/opencode-plugins/plugin-quebrado.log):" >&2
+  cut -d'|' -f2 "$_MARCA_PLUGIN" | sed 's/^/  /' >&2
+fi
+unset _MARCA_PLUGIN
+
+# O `context7` SÓ SOBE NAS VIAS QUE O USAM (2026-09-30). Ele está `enabled: false` no
+# opencode.jsonc (o motivo e o uso medido estão lá) e é ligado aqui, num passo só, por MERGE
+# sobre o que os ramos acima montaram com `_cfg_compor`. Nas vias `typescript` e `python`,
+# o mesmo merge desliga explicitamente o `mslearn`, para o estado dos dois servidores no
+# sidebar não depender do ramo anterior nem de OPENCODE_CONFIG_CONTENT herdado.
+case "$_AGENTE_PEDIDO" in
+  typescript|python|plan)
+    # v2 descarta entrada `mcp` sem `type` (2026-10-20): literal completo por baixo do herdado
+    _ligar=("$_CFG_CONTEXT7_ON")
+    [ "$_AGENTE_PEDIDO" = plan ] || _ligar+=("$_CFG_MSLEARN_OFF")
+    OPENCODE_CONFIG_CONTENT=$(printf '%s' "${OPENCODE_CONFIG_CONTENT:-}" | python3 -c '
+import json, sys
+bruto = sys.stdin.read().strip()
+cfg = json.loads(bruto) if bruto else {}
+mcp = cfg.setdefault("mcp", {})
+for literal in sys.argv[1:]:
+    for nome, entrada in json.loads(literal)["mcp"].items():
+        mcp[nome] = {**entrada, **mcp.get(nome, {}), "enabled": entrada["enabled"]}
+print(json.dumps(cfg, ensure_ascii=False, separators=(",", ":")))
+' "${_ligar[@]}") || exit 2
+    export OPENCODE_CONFIG_CONTENT
+    unset _ligar
+    ;;
+esac
+
+# === FLAGS DO TUI NO OPENCODE 2.0 ====================================================
+# A v2 removeu `--model` e `--agent` do comando interativo raiz; as duas flags continuam
+# existindo em `opencode run`. No TUI, a seleção equivalente é configuração: `model`,
+# `default_agent` e o modelo do agente primário. Como o serviço compartilhado já nasceu com
+# outro ambiente, o overlay por invocação só é efetivo em `--standalone`.
+#
+# O wrapper conserva a interface antiga dos aliases e de comandos digitados à mão. A
+# tradução acontece tarde, depois de todos os outros fragmentos de OPENCODE_CONFIG_CONTENT,
+# para não perder compactação, MCPs nem permissões. Subcomandos e `run` ficam intactos.
+_oc=""
+for _candidato in "$HOME/.bun/bin/opencode" "$HOME/.opencode/bin/opencode"; do
+  if [ -x "$_candidato" ]; then
+    _oc="$_candidato"
+    break
+  fi
+done
+
+if [ -z "$_oc" ]; then
+  echo "opencode: nenhum binário encontrado em ~/.bun/bin nem em ~/.opencode/bin" >&2
+  exit 127
+fi
+
+_VERSAO_OC=$("$_oc" --version 2>/dev/null || true)
+if [ "$_tem_subcomando" -eq 0 ] && [ "$_eh_run" -eq 0 ]; then
+  case "$_VERSAO_OC" in
+    "opencode v2."*)
+      _args_v2=()
+      _modelo_v2=""
+      _agente_v2=""
+      _tem_standalone_v2=0
+      _tem_server_v2=0
+      _fim_flags_v2=0
+      while [ $# -gt 0 ]; do
+        if [ "$_fim_flags_v2" -eq 1 ]; then
+          _args_v2+=("$1")
+          shift
+          continue
+        fi
+        case "$1" in
+          --)
+            _fim_flags_v2=1
+            _args_v2+=("$1")
+            shift
+            ;;
+          -m|--model)
+            if [ $# -lt 2 ]; then
+              echo "opencode: $1 exige um modelo" >&2
+              exit 2
+            fi
+            _modelo_v2="$2"
+            shift 2
+            ;;
+          --model=*)
+            _modelo_v2="${1#--model=}"
+            shift
+            ;;
+          --agent)
+            if [ $# -lt 2 ]; then
+              echo "opencode: --agent exige um nome" >&2
+              exit 2
+            fi
+            _agente_v2="$2"
+            shift 2
+            ;;
+          --agent=*)
+            _agente_v2="${1#--agent=}"
+            shift
+            ;;
+          --standalone)
+            _tem_standalone_v2=1
+            _args_v2+=("$1")
+            shift
+            ;;
+          --server)
+            if [ $# -lt 2 ]; then
+              echo "opencode: --server exige uma URL" >&2
+              exit 2
+            fi
+            _tem_server_v2=1
+            _args_v2+=("$1" "$2")
+            shift 2
+            ;;
+          --server=*)
+            _tem_server_v2=1
+            _args_v2+=("$1")
+            shift
+            ;;
+          *)
+            _args_v2+=("$1")
+            shift
+            ;;
+        esac
+      done
+
+      if [ -n "$_modelo_v2" ] || [ -n "$_agente_v2" ]; then
+        if [ "$_tem_server_v2" -eq 1 ]; then
+          echo "opencode: no TUI v2, --model/--agent por invocação exigem --standalone; remova --server" >&2
+          exit 2
+        fi
+        OPENCODE_CONFIG_CONTENT=$(python3 -c '
+import json, os, sys
+
+raw, model, agent = sys.argv[1:]
+cfg = json.loads(raw) if raw else {}
+if agent:
+    cfg["default_agent"] = agent
+if model:
+    model, separador, variant = model.partition("#")
+    if not model or (separador and not variant):
+        raise SystemExit("opencode: modelo inválido; use provider/model ou provider/model#variant")
+    cfg["model"] = model
+    primary = agent or cfg.get("default_agent") or "build"
+    primary_cfg = cfg.setdefault("agent", {}).setdefault(primary, {})
+    primary_cfg["model"] = model
+    if variant:
+        primary_cfg["variant"] = variant
+    # via em modelo pago: prompt e comandos sem a calibração do Qwen local
+    comandos_pagos = {"dotnet": ("csharp14",), "python": ("python312", "python314"), "typescript": ()}
+    if primary in comandos_pagos and model.startswith(("claude-agent/", "openai/")):
+        pasta = os.path.join(os.environ["HOME"], ".config/opencode/prompts")
+        with open(os.path.join(pasta, primary + "-pago.md"), encoding="utf-8") as f:
+            primary_cfg["prompt"] = f.read().rstrip("\n")
+        for comando in comandos_pagos[primary]:
+            with open(os.path.join(pasta, comando + "-pago.md"), encoding="utf-8") as f:
+                cfg.setdefault("command", {}).setdefault(comando, {})["template"] = f.read().rstrip("\n")
+print(json.dumps(cfg, ensure_ascii=False, separators=(",", ":")))
+' "${OPENCODE_CONFIG_CONTENT:-}" "$_modelo_v2" "$_agente_v2") || exit 2
+        export OPENCODE_CONFIG_CONTENT
+        [ "$_tem_standalone_v2" -eq 1 ] || _args_v2=(--standalone "${_args_v2[@]}")
+      fi
+      set -- "${_args_v2[@]}"
+      ;;
+  esac
+fi
+
+unset _candidato _VERSAO_OC _args_v2 _modelo_v2 _agente_v2 _tem_standalone_v2 _tem_server_v2 _fim_flags_v2
+
+exec "$_oc" "$@"

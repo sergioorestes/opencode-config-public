@@ -1,0 +1,17 @@
+{
+  "name": "opencode-config-public",
+  "private": true,
+  "//": "Versionado desde 2026-09-03. Não é pacote publicável: existe para o `bun install` da receita de restauração trazer os tipos que a guarda usa no `tsc --noEmit`. O `@opencode/plugin` traz junto o SDK v2 (`@opencode/client`, `@opencode/protocol`), onde moram os tipos dos hooks. Em 584790e (2026-10-13) este arquivo foi substituído por um stub `packageManager: yarn` e as dependências sobreviveram só no `bun.lock`; o `bun install` então apagava o lockfile como vazio. Reconstruído a partir do `workspaces` do lockfile em 2026-11-07, com um acréscimo que o lockfile da v2 também não tinha e que só passava porque o `node_modules` da v1 continuava no disco: `@opencode-ai/plugin` v1 (só o tipo `PluginInput` de `lib/plugin-v2.ts`), na versão do lockfile anterior a 584790e. O `zod` saiu em 2026-11-21 junto com o `plugins/todo-compat`, seu único usuário.",
+  "dependencies": {
+    "@opencode/plugin": "2.0.26"
+  },
+  "devDependencies": {
+    "@opencode-ai/plugin": "1.18.34",
+    "@opencode/theme": "2.0.26",
+    "@opentui/core": "0.5.17",
+    "@opentui/solid": "0.5.17",
+    "@types/node": "22.15.3",
+    "solid-js": "1.9.12",
+    "typescript": "5.9.2"
+  }
+}

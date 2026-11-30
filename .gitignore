@@ -1,0 +1,45 @@
+# Restos de `npm install` rodado aqui dentro; nada disto é configuração do OpenCode.
+node_modules
+package-lock.json
+
+# O `package.json` e o `bun.lock` da RAIZ saíram daqui em 2026-09-03: eles declaram os tipos
+# do SDK, e sem eles o `tsc --noEmit` da guarda (bloco 4d) não tem o que conferir num clone
+# novo.
+
+# Este arquivo é VERSIONADO, e de propósito. Ele se auto-excluía até 2026-09-02, o que
+# deixava as regras abaixo existindo só neste disco: numa restauração, o `git status`
+# voltava poluído e a decisão registrada num commit anterior — quais derivados ficam de fora —
+# não era reproduzível. Regra de ignorar que não é versionada é regra que some.
+
+# Estado operacional do OMC — runtime, não configuração. `.omc/skills/` é a exceção
+# committável (skills de projeto); o resto é regenerado a cada sessão.
+.omc/state/
+.omc/logs/
+.omc/artifacts/
+.omc/handoffs/
+.omc/research/
+.omc/plans/
+.omc/ultragoal/
+.omc/notepad.md
+.omc/project-memory.json
+.omc/sessions/
+
+# Backups datados feitos antes de edicoes manuais (*.bak-20260906-1047,
+# *.bak-antes-remover-qwen36-20260909, ...). O historico do git substitui todos.
+*.bak-*
+
+opencode.jsonc.bak
+
+# Estado do servidor OpenCode v2; contém senha local gerada pelo runtime.
+service.json
+
+# Bytecode do Python, gerado quando um bench importa o outro — o `bin/bench-compactacao/so_p50.py`
+# faz `from bench import ...`, e o import escreve `__pycache__/` ao lado do modulo. Derivado, e
+# apareceu no `git status` no dia em que o so_p50 entrou (2026-09-09).
+__pycache__/
+*.pyc
+
+
+# Listas locais de repositórios e caminho da config compartilhada (`bin/repos-aderentes.sh`):
+# são de cada máquina e não são publicadas.
+*.local.sh

@@ -1,0 +1,11 @@
+[Unit]
+Description=Confere de hora em hora o opencode.log atrás de plugin que não carregou
+
+[Timer]
+# De hora em hora: a leitura é do opencode.log (até 50 MB com a rotação), menos de um segundo.
+OnBootSec=5min
+OnUnitActiveSec=1h
+Persistent=true
+
+[Install]
+WantedBy=timers.target

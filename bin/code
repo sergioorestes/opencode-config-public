@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# ESTE ARQUIVO É O ORIGINAL. `~/.local/bin/code` é um symlink para cá (morou em `~/bin` até
+# 2026-08-27 — ver o cabeçalho do wrapper `opencode`, ao lado).
+#
+# RECONSTRUÍDO EM 2026-08-21. O original sumiu junto com o `~/bin` (ver o cabeçalho de
+# `bin/opencode`, ao lado) e não sobrou cópia em lugar nenhum — nem no file-history do
+# Claude, nem em backup. O conteúdo abaixo NÃO é o arquivo recuperado: é a reconstrução do
+# comportamento que os overrides de `.desktop` e o `~/.bashrc` documentam por escrito.
+#
+# O QUE ELE FAZ E POR QUÊ: a extensão `sst-dev.opencode-v2` sobe o servidor com
+# `spawn("opencode", ...)` herdando o ambiente, e não tem configuração própria — então a
+# única forma de dizer qual conta Claude paga a barra lateral é o AMBIENTE do extension
+# host, que por sua vez herda de quem inicia o VS Code. Pelo menu do GNOME quem cuida disso
+# são os overrides `~/.local/share/applications/code*.desktop`. Pelo TERMINAL, quem cuida é
+# este wrapper — e era exatamente essa ponta que estava aberta desde que o `~/bin` sumiu:
+# `code .` no terminal subia o VS Code sem a variável, e o extension host caía no padrão do
+# wrapper do opencode, que é a conta PESSOAL.
+#
+# ESCOPO, e as duas pontas andam juntas: o `~/.bashrc` APAGA `OPENCODE_CONTA` herdada em
+# shell interativo de propósito, para o terminal integrado continuar pessoal. Mexeu numa,
+# leia a outra.
+#
+# Caminho ABSOLUTO no `exec` de propósito: `~/.local/bin` vem primeiro no PATH, então chamar `code`
+# aqui dentro chamaria este mesmo arquivo, de novo, para sempre.
+#
+# COMO RESTAURAR quando sumir:
+#   mkdir -p ~/.local/bin && ln -sf ~/.config/opencode/bin/code ~/.local/bin/code
+#
+# ATENÇÃO: ambiente é fixado no START do processo. Trocar a conta só vale depois de FECHAR o
+# VS Code inteiro — "Reload Window" reinicia o extension host, mas o processo pai guarda o
+# ambiente antigo.
+
+# Respeita uma escolha explícita de quem chama; sem ela, o padrão é `work`, que é o que os
+# `.desktop` fixam e o que a nota do `.bashrc` descreve como intenção.
+export OPENCODE_CONTA="${OPENCODE_CONTA:-work}"
+
+exec /usr/share/code/bin/code "$@"

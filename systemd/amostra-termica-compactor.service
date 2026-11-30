@@ -1,0 +1,14 @@
+[Unit]
+Description=Amostra calor e disputa com o 27B enquanto o compactor (:8010) gera
+Documentation=file://%h/.config/opencode/bin/amostra-termica-compactor.sh
+
+[Service]
+ExecStart=%h/.config/opencode/bin/amostra-termica-compactor.sh
+Restart=always
+RestartSec=10
+# Só lê /proc, /sys e sensors e faz dois GET locais por amostra; fora de compactação não
+# grava. Prioridade baixa para não virar ele mesmo a disputa que quer medir.
+Nice=19
+
+[Install]
+WantedBy=default.target

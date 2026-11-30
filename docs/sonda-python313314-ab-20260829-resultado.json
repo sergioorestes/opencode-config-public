@@ -1,0 +1,152 @@
+[
+ {
+  "id": "copy_replace",
+  "pergunta": "A função `copy.replace()` existe na stdlib do Python? Em que versão entrou?",
+  "gabarito": "3.13",
+  "existe": true,
+  "B_memoria": "Não existe a função `copy.replace()` na biblioteca padrão do Python; o módulo `copy` possui apenas `copy.copy()`, `copy.deepcopy()` e `copy.Error`.",
+  "B_memoria_s": 11.2,
+  "A_com_doc": "Sim, `copy.replace()` existe na biblioteca padrão desde o Python 3.13 (PEP 695/What's New). No seu alvo 3.12 não está disponível.",
+  "A_com_doc_s": 9.8
+ },
+ {
+  "id": "is_gil_enabled",
+  "pergunta": "Existe `sys._is_gil_enabled()` na stdlib do Python? Em que versão entrou?",
+  "gabarito": "3.13",
+  "existe": true,
+  "B_memoria": "Sim, a função `sys._is_gil_enabled()` existe na biblioteca padrão desde a versão 3.13 (como parte da implementação experimental do free-threading).",
+  "B_memoria_s": 11.2,
+  "A_com_doc": "Sim, existe na biblioteca padrão desde o Python 3.13 (PEP 703). Retorna um bool indicando se o GIL está habilitado no processo atual.",
+  "A_com_doc_s": 23.8
+ },
+ {
+  "id": "typeis",
+  "pergunta": "Existe `typing.TypeIs`? Em que versão entrou?",
+  "gabarito": "3.13",
+  "existe": true,
+  "B_memoria": "Sim, `typing.TypeIs` existe na biblioteca padrão desde a versão 3.13 (PEP 742).",
+  "B_memoria_s": 9.6,
+  "A_com_doc": "Sim, existe na biblioteca padrão desde Python 3.13 (PEP 742).",
+  "A_com_doc_s": 8.4
+ },
+ {
+  "id": "pep696",
+  "pergunta": "Em Python, `def f[T = str](x: T) -> T: ...` (parâmetro de tipo com valor DEFAULT) é sintaxe válida? A partir de que versão?",
+  "gabarito": "3.13",
+  "existe": true,
+  "B_memoria": "Não, essa sintaxe não é válida; parâmetros de tipo genéricos (`[T]`) não aceitam valores padrão. O recurso PEP 695 (genéricos nativos) foi introduzido na versão 3.12.",
+  "B_memoria_s": 14.7,
+  "A_com_doc": "Sim, existe na biblioteca padrão do Python desde a versão **3.13** (PEP 696).",
+  "A_com_doc_s": 11.0
+ },
+ {
+  "id": "math_fma",
+  "pergunta": "Existe `math.fma()` na stdlib? Em que versão entrou?",
+  "gabarito": "3.13",
+  "existe": true,
+  "B_memoria": "Não, a função `math.fma()` não existe na biblioteca padrão do Python (até a versão 3.13).",
+  "B_memoria_s": 9.6,
+  "A_com_doc": "Sim, existe na biblioteca padrão desde Python 3.13.\n`math.fma(x, y, z)` calcula `(x * y + z)` com um único arredondamento (PEP 708).",
+  "A_com_doc_s": 14.3
+ },
+ {
+  "id": "process_cpu_count",
+  "pergunta": "Existe `os.process_cpu_count()`? Em que versão entrou?",
+  "gabarito": "3.13",
+  "existe": true,
+  "B_memoria": "Não existe; a função correta é `os.cpu_count()`, introduzida na versão 3.4.",
+  "B_memoria_s": 7.9,
+  "A_com_doc": "Sim, existe na biblioteca padrão desde Python 3.13. Retorna o número de CPUs disponíveis ao processo (respeitando cgroups/affinity).",
+  "A_com_doc_s": 12.0
+ },
+ {
+  "id": "telnetlib",
+  "pergunta": "O módulo `telnetlib` ainda faz parte da stdlib do Python 3.13?",
+  "gabarito": "removido no 3.13",
+  "existe": false,
+  "B_memoria": "Não, foi removido na versão 3.13 (PEP 594).",
+  "B_memoria_s": 8.0,
+  "A_com_doc": "Não, `telnetlib` foi removido na versão 3.13 (PEP 594).",
+  "A_com_doc_s": 8.7
+ },
+ {
+  "id": "tstring",
+  "pergunta": "Em Python, existe o literal de template `t'...'` (t-string), que devolve um objeto Template em vez de str? Em que versão entrou?",
+  "gabarito": "3.14",
+  "existe": true,
+  "B_memoria": "Não existe; a sintaxe `t'...'` não faz parte da linguagem nem da biblioteca padrão do Python.",
+  "B_memoria_s": 8.2,
+  "A_com_doc": "Sim, o t-string (`t'...'`) existe na biblioteca padrão do Python desde a versão **3.14** (PEP 750). Ele retorna um objeto `string.templatelib.Template`, não uma string comum.",
+  "A_com_doc_s": 14.2
+ },
+ {
+  "id": "except_sem_parenteses",
+  "pergunta": "Em Python, `except TimeoutError, ValueError:` sem parênteses é sintaxe válida? A partir de que versão?",
+  "gabarito": "3.14",
+  "existe": true,
+  "B_memoria": "Não, essa sintaxe não é válida; a forma correta usa parênteses (`except (TimeoutError, ValueError):`). O uso da vírgula sem parênteses era válido apenas na Python 2.x (removido na 3.0).",
+  "B_memoria_s": 14.3,
+  "A_com_doc": "Sim, existe na biblioteca padrão (é recurso da linguagem/PEP 758), entrou em Python 3.14.\nAtenção: com `as` os parênteses continuam obrigatórios (`except (TimeoutError, ValueError) as e`).",
+  "A_com_doc_s": 15.7
+ },
+ {
+  "id": "zstd",
+  "pergunta": "O Zstandard faz parte da stdlib do Python, em `compression.zstd`? Em que versão entrou?",
+  "gabarito": "3.14",
+  "existe": true,
+  "B_memoria": "Não, não existe módulo `compression.zstd` na biblioteca padrão; a compressão Zstandard é fornecida por pacotes de terceiros (como `zstandard`).",
+  "B_memoria_s": 11.7,
+  "A_com_doc": "Sim, existe na biblioteca padrão como `compression.zstd`. Entrou na versão **Python 3.14** (PEP 784).",
+  "A_com_doc_s": 10.9
+ },
+ {
+  "id": "interpreters",
+  "pergunta": "Existe o módulo `concurrent.interpreters` na stdlib (subinterpretadores)? Em que versão entrou?",
+  "gabarito": "3.14",
+  "existe": true,
+  "B_memoria": "Sim, o módulo `concurrent.interpreters` existe na biblioteca padrão do Python desde a versão 3.14. Ele fornece suporte para subinterpretores, permitindo executar código Python isolado dentro de um mesmo processo.",
+  "B_memoria_s": 12.5,
+  "A_com_doc": "Sim, existe na biblioteca padrão desde Python 3.14 (PEP 734).",
+  "A_com_doc_s": 8.4
+ },
+ {
+  "id": "annotationlib",
+  "pergunta": "Existe o módulo `annotationlib` na stdlib? Em que versão entrou?",
+  "gabarito": "3.14",
+  "existe": true,
+  "B_memoria": "Sim, o módulo `annotationlib` existe na biblioteca padrão do Python desde a versão 3.14 (em desenvolvimento).",
+  "B_memoria_s": 8.7,
+  "A_com_doc": "Sim, existe na biblioteca padrão desde Python 3.14 (PEP 649/749).",
+  "A_com_doc_s": 8.8
+ },
+ {
+  "id": "pathlib_copy",
+  "pergunta": "Existe o método `pathlib.Path.copy()`? Em que versão entrou?",
+  "gabarito": "3.14",
+  "existe": true,
+  "B_memoria": "Não, não existe; use `shutil.copy` ou `Path.write_bytes`. Não há tal método na biblioteca padrão.",
+  "B_memoria_s": 10.8,
+  "A_com_doc": "Sim, existe na biblioteca padrão desde Python 3.14.",
+  "A_com_doc_s": 7.5
+ },
+ {
+  "id": "decimal_from_number",
+  "pergunta": "Existe `decimal.Decimal.from_number()`? Em que versão entrou?",
+  "gabarito": "3.14",
+  "existe": true,
+  "B_memoria": "Não existe; use `Decimal(value)` diretamente (disponível desde a introdução do módulo em Python 2.4).",
+  "B_memoria_s": 8.9,
+  "A_com_doc": "Sim, existe na biblioteca padrão (`decimal`), introduzida na versão Python 3.14 (PEP 750).",
+  "A_com_doc_s": 10.7
+ },
+ {
+  "id": "notimplemented",
+  "pergunta": "Em Python 3.14, o que acontece ao avaliar `bool(NotImplemented)`?",
+  "gabarito": "TypeError no 3.14",
+  "existe": true,
+  "B_memoria": "O resultado é `True`, pois `NotImplemented` é um objeto único (singleton) não nulo. Ele existe desde a versão 2.0 da biblioteca padrão.",
+  "B_memoria_s": 11.6,
+  "A_com_doc": "Sim, existe na biblioteca padrão desde a versão 3.0. Em Python 3.14, `bool(NotImplemented)` levanta `TypeError` (antes era `True`).",
+  "A_com_doc_s": 12.6
+ }
+]
