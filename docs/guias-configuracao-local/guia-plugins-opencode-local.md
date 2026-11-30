@@ -1317,17 +1317,17 @@ próprio timer.
 > 1.457 e 1.252 tokens contra 2.528 da produção (−42% e −50%), herança do delta 13,9% e 13,8%,
 > os 8 itens do Concluído e os 9 arquivos do anterior preservados, nenhuma marca vazada. A
 > bancada achou dois defeitos, corrigidos no mesmo dia: arquivo em negrito (`**src/X.cs**`) não
-> casava com o mesmo arquivo entre crases e ficava duplicado; e uma das saídas tirou `scan`, que a
+> casava com o mesmo arquivo entre crases e ficava duplicado; e uma das saídas tirou `rota-a`, que a
 > conversa não mencionava, do `Objetivo`, do `Em andamento` e do `Próximo Passo` — daí a regra
 > "mantenha todo item… mesmo que o histórico não fale dele". **Com as duas correções** (mesmo
-> replay, n=2): 1.408 e 1.886 tokens (−44% e −25%), `scan` e `quote/attest` presentes no
+> replay, n=2): 1.408 e 1.886 tokens (−44% e −25%), `rota-a` e `rota-b` presentes no
 > `Próximo Passo` das duas saídas, nenhum arquivo duplicado, nenhuma `perda`, nenhuma marca
 > vazada. A herança do delta sobe para 37% e 46%, porque as seções reescritas inteiras agora
 > carregam o que a conversa não mencionou. Defeito que ficou, de qualidade e não de perda: numa
 > das saídas o 9B promoveu a `### Concluído` dez subitens de investigação do `Em andamento`
-> ("Ausência de implementação no C# para `scan`"), mantendo as tarefas-mãe abertas. **Com a regra
+> ("Ausência de implementação no C# para `rota-a`"), mantendo as tarefas-mãe abertas. **Com a regra
 > "em ### Concluído entra só trabalho TERMINADO"** (mesmo replay, n=3): 1.519, 1.499 e 1.499
-> tokens, nenhuma nota de investigação promovida, `scan` e `quote/attest` no `Objetivo` e no
+> tokens, nenhuma nota de investigação promovida, `rota-a` e `rota-b` no `Objetivo` e no
 > `Próximo Passo` das três, nenhuma `perda`. Uma das saídas escreveu o "nada novo" como frase
 > longa entre parênteses, que o filtro de item vazio não pegava e entrava no Concluído gravado;
 > o filtro passou a aceitar item inteiro entre parênteses que começa por negação. n=3 é pouco

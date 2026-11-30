@@ -1504,7 +1504,7 @@ if [ -n "${CBM_BIN:-}" ] && [ -x "$CBM_BIN" ]; then
   # caminho com `/` virando `-` e a volta é AMBÍGUA quando o nome do diretório tem hífen.
   # ORÇAMENTO GLOBAL (2026-09-10). O laço varre os índices QUE EXISTEM, e eles saltaram de
   # 1 para 26 neste dia. Com o daemon ocupado — uma indexação em voo já basta, medido: o
-  # `list_projects` estourou 30 s enquanto o `shelfpixdocs` indexava — o pior caso era
+  # `list_projects` estourou 30 s enquanto o `outro-repo` indexava — o pior caso era
   # 26 x 30 s = 13 min de pre-commit antes de desistir. O `timeout` por chamada desce para
   # 10 s e o laço inteiro para em 60 s, avisando. Perde-se frescor de índice, não correção:
   # este bloco JÁ é AVISA-NUNCA-REPROVA.
@@ -1518,7 +1518,7 @@ if [ -n "${CBM_BIN:-}" ] && [ -x "$CBM_BIN" ]; then
   # slug (o slug troca `/` por `-` e a volta e ambigua quando o diretorio tem hifen).
   #
   # O `stat` sobre a arvore, que eu havia acusado de caro, NAO e: 4 a 97 ms, e o pior caso e o
-  # `shelfpixdocs` com 23.795 arquivos. Medido junto.
+  # `outro-repo` com 23.795 arquivos. Medido junto.
   MAPA_CBM=$(timeout 30 "$CBM_BIN" cli --json list_projects 2>/dev/null | grep "^{" | python3 -c "
 import sys, json
 try:
