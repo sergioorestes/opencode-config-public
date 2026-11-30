@@ -8,6 +8,8 @@ Config, wrappers, plugins e **medições** do OpenCode desta máquina. O conteú
 > manages VRAM profiles, TypeScript plugins that catch agent loops and context waste, a
 > wrapper that picks model and compaction slot per launch, and dated engineering notes with
 > the measurements behind each setting. Docs and comments are in Brazilian Portuguese.
+> The field report on the model setup (merged LoRA on an 8 GB GPU, measured on real tasks) is on
+> [Hugging Face](https://huggingface.co/datasets/sergioorestes/qwen38-27b-opencode-lora-8gb-report).
 
 > **Versão pública.** Publicada sem histórico e sem referência a outros repositórios.
 > Ficaram de fora os dados brutos de sessões e o material dos plugins de autenticação por
