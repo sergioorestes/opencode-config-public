@@ -2859,7 +2859,10 @@ mkdir -p "$LOG_DIR"
 log "Launcher listening on :8011 (ud4xl→:8009, compactor→:8010)"
 
 while true; do
-    coproc NC { nc -lN 8011; }
+    # Só loopback (2026-11-29): a porta de controle liga e desliga os modelos e não tem
+    # autenticação; em 0.0.0.0 qualquer máquina da LAN ou da VPN podia chamar /start e /stop.
+    # Todos os chamadores usam 127.0.0.1. O `nc` é o OpenBSD, que aceita endereço no `-l`.
+    coproc NC { nc -lN 127.0.0.1 8011; }
     fd_in=${NC[0]}
     fd_out=${NC[1]}
     handle_request <&"$fd_in" >&"$fd_out"
