@@ -118,10 +118,10 @@ tamanho do pedido, e essa decisão é de quem abre a sessão.
 ## Contexto é caro, e cada ida ao servidor tem pedágio
 
 O modelo local roda em janela de 65.536, com `limit.input` 61.440, e o gatilho de compactação
-fica em 55.296 (`limit.input` menos a reserva de 6.144 — `compaction.reserved` no
-`opencode.jsonc`, conferido por `opencode debug config` em 2026-09-27; a linha dizia 53.248 com
-reserva de 8.192, que é o degrau anterior e segue registrado como histórico no próprio
-`opencode.jsonc`). O prefixo fixo come ~9k antes da
+fica em 40.960 (`limit.input` menos o `buffer` de 20.480 — `compaction.buffer` no
+`opencode.jsonc`, nome canônico que vence o alias legado `reserved`, conferido por `opencode debug
+config` em 2026-12-01; as marcas anteriores de 55.296 com `reserved` 6.144 e 53.248 com 8.192
+seguem registradas como histórico no próprio `opencode.jsonc`). O prefixo fixo come ~9k antes da
 primeira palavra quando é só system prompt + definições de tool + prompt do agente; COM o
 `AGENTS.md` do repositório em cima, uma sessão real mediu 28.144, ou 53% da janela útil
 (2026-09-10; os "49k de janela e ~9–10k de prefixo" desta linha eram de 2026-08-26, quando a
