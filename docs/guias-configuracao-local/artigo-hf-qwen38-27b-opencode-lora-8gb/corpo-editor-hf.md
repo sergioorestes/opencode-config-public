@@ -391,7 +391,7 @@ notes in Brazilian Portuguese, with the measurement behind each setting). It is 
 OpenCode 2.4.3; the evaluations above ran on 2.3.2. The provider block for the merged 27B:
 
 ```jsonc
-"compaction": { "prune": true, "reserved": 6144, "preserve_recent_tokens": 6000 },
+"compaction": { "buffer": 20480, "prune": true, "preserve_recent_tokens": 6000 },
 "provider": {
   "llamacpp": {
     "npm": "@ai-sdk/openai-compatible",
@@ -410,8 +410,10 @@ OpenCode 2.4.3; the evaluations above ran on 2.3.2. The provider block for the m
 }
 ```
 
-- `input` sits 4k below `context` on purpose: that margin absorbs the tool outputs of the turn. With `reserved: 6144`,
-  compaction triggers at 55,296 tokens.
+- `input` sits 4k below `context` on purpose: that margin absorbs the tool outputs of the turn.
+- `buffer: 20480` puts the compaction trigger at 40,960 tokens (`limit.input` minus `buffer`), the same soft
+  target the plugin uses when it shortens the compaction request. `buffer` is the canonical name and wins over
+  the legacy `reserved` alias when both are set. Until 2026-12-01 this was `reserved: 6144`, a 55,296 trigger.
 - `headerTimeout` is 30 min instead of the default 5: with a 50k+ token prefill and the CPU shared with the compactor,
   the first byte of a legitimate turn can take longer than 5 min (16 timeouts in one day before the change). It is not
   disabled, so a hung server still ends in an error instead of a session waiting forever.
