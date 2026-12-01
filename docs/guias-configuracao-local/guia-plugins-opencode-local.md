@@ -2031,8 +2031,9 @@ chamadas encadeadas por turno aciona os avisos mais cedo do que a calibração p
 > ao provider `compactor` em `:8010`, executando o Qwen3.5 9B local. Os blocos de provider e
 > agente abaixo descrevem o mecanismo anterior da v1.
 
-O 9B resume a sessão quando ela passa de 55.296 tokens
-(`limit.input − reserved` = 61.440 − 6.144). Ele **não** usa ferramenta.
+O 9B resume a sessão quando ela passa de 40.960 tokens
+(`limit.input − buffer` = 61.440 − 20.480; `buffer` é o nome canônico e vence o alias legado
+`reserved 6144`). Ele **não** usa ferramenta.
 
 **Entre 2026-09-30 e 2026-10-15 ele teve uma segunda tarefa: o `small_model`**, ou seja, o nome
 de sessão e de projeto. Hoje o `small_model` é o Haiku 5.5, e a `:8010` só sobe quando uma

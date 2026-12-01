@@ -1127,20 +1127,31 @@ agentes do `opencode.jsonc` há três definidos em arquivo, em `~/.config/openco
 ```jsonc
 "tool_output": { "max_bytes": 6000 },
 "compaction": {
+  "buffer": 20480,
   "prune": true,
   "reserved": 6144,
   "preserve_recent_tokens": 6000
 }
 ```
 
-O gatilho, lido do binário, é `limit.input − reserved`:
+O gatilho, lido do binário, é `limit.input − buffer`:
 
 ```
-gatilho = 61.440 − 6.144 = 55.296 tokens
+gatilho = 61.440 − 20.480 = 40.960 tokens
 ```
 
-- `reserved: 6144`: em 10.093 turnos, a maior saída do 27B foi 5.232 tokens. 6.144 cobre esse
-  pior caso e compacta 55% menos vezes que 8.192. É o último degrau seguro.
+- `buffer: 20480`: é o nome **canônico** do campo que o binário subtrai do `limit.input` para
+  achar o gatilho. `reserved` é alias legado do MESMO campo, e o canônico vence quando os dois
+  estão no arquivo — conferido em 2026-12-01 com `opencode debug config`, que resolve o bloco
+  para `{keep:{tokens:6000}, buffer:20480}` (o `reserved: 6144` não aparece no resolvido; o
+  `preserve_recent_tokens` é, pela mesma regra, alias de `keep.tokens`). Efeito: o gatilho cai
+  de 55.296 para 40.960, e 40.960 passa a coincidir com o alvo suave de corte do plugin
+  (`cortarParaCaber`, guia de plugins) — a compactação nativa agora dispara na mesma marca em que
+  o plugin já encurtava o pedido, e não 14.336 tokens depois.
+- `reserved: 6144`: **alias legado de `buffer`, hoje inerte** (o canônico acima vence). Fica como
+  degrau documentado: em 10.093 turnos, a maior saída do 27B foi 5.232 tokens; 6.144 cobria esse
+  pior caso e compactava 55% menos que 8.192. Era o último degrau seguro ENQUANTO o gatilho era
+  `limit.input − reserved`.
 - `preserve_recent_tokens: 6000`: a cauda recente mantida depois do resumo. É um **piso**, e
   subir a cauda encolhe a janela útil de cada ciclo (12.000 foi medido e rejeitado).
 - `prune: true`: descarta saídas antigas de ferramenta, mas só age acima de ~60 mil tokens de
@@ -1172,7 +1183,7 @@ preservado. Essa era a política de 20/10, substituída em 23/10:
 - O `plugin.log` registra contagens, cortes, tempo de contagem e parâmetros, sem conteúdo
   da conversa. Resumos são pedidos de forma concisa, sem reduzir o teto de saída.
 
-O gatilho da sessão do 27B continua em 55.296; não confundir esse gatilho com o orçamento
+O gatilho da sessão do 27B hoje é 40.960 (§8.3); não confundir esse gatilho com o orçamento
 do pedido enviado ao 9B. Detalhes do corpo efetivo no guia de plugins, seção 10.1.1.
 
 ### 8.4 O plugin escolhe o compactador pelo modelo efetivo
@@ -1287,7 +1298,7 @@ O `small_model` voltou ao Haiku 5.5. Portanto, criar o título de uma sessão n�
 0. Ao abrir a sessão, o `small_model` gera o nome dela no **Haiku 5.5**; a `:8010` permanece
    parada enquanto não houver compactação local.
 1. A sessão roda no **27B** (`:8009`), turno a turno, reaproveitando o cache de prompt.
-2. Quando o total de tokens da sessão passa de **55.296**, o OpenCode dispara a compactação.
+2. Quando o total de tokens da sessão passa de **40.960**, o OpenCode dispara a compactação.
    Antes disso, na v2 (`session-compaction` com `background: true`), o `precompute` já começa a
    compactar **em segundo plano** a partir de ~metade do caminho até o gatilho; se a conversa não
    cresceu demais desde então, o gatilho usa esse resultado e a sessão não espera. Com a sessão
@@ -1564,8 +1575,8 @@ controla pelo tamanho da narração (`AGENTS.md`, "Estilo").
   `--spec-type none`, template próprio, raciocínio desligado, `--temp 0.2`. Cai sozinho para CPU
   com menos de 1.000 MiB de VRAM livre (`--device none`). Pausado pelo `prioridade-27b.service`
   enquanto o 27B calcula.
-- **OpenCode:** `limit.input 61440` no 27B, `reserved 6144` (gatilho em 55.296),
-  `preserve_recent_tokens 6000`, `prune true`, `headerTimeout` de 30 min no `llamacpp` e
+- **OpenCode:** `limit.input 61440` no 27B, `buffer 20480` (nome canônico; vence o alias legado
+  `reserved 6144`, gatilho em 40.960), `preserve_recent_tokens 6000`, `prune true`, `headerTimeout` de 30 min no `llamacpp` e
   desligado no `compactor`; `small_model` no Haiku 5.5; política de compactação no plugin:
   Qwen3.8 → 9B local, Opus 5.5 → Haiku 5.5, Terra → Luna `low` e Sol `medium` → Luna `low`.
 - **Métricas de assinatura:** `@slkiser/opencode-quota` 6.3.0 com as janelas de 5 horas e

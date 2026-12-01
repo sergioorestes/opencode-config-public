@@ -114,6 +114,17 @@
   // de novo: só o `claude-opus-5` passa de 6.144, em 2 turnos de 1.724 (0,12%). Para ele isso
   // não morde, porque a janela é de 200k/1M e o gatilho está longe de ser o limite que amarra.
   //
+  // buffer 20480 EM 2026-12-01, e `reserved` virou ALIAS. No binário atual o nome canônico do
+  // schema é `buffer`: `reserved` e `buffer` passam pelo mesmo validador e o canônico vence
+  // quando os dois estão no arquivo. `opencode debug config` resolve o bloco para
+  // `{keep:{tokens:6000}, buffer:20480}` — `reserved: 6144` não aparece no resolvido e fica
+  // INERTE, e `preserve_recent_tokens` é, pela mesma regra, alias de `keep.tokens`. O gatilho
+  // passa a `limit.input − buffer` = 61.440 − 20.480 = 40.960 (não mais 55.296), e 40.960
+  // coincide com o alvo suave de corte do plugin: a compactação nativa passa a disparar na mesma
+  // marca em que o plugin já encurtava o pedido. A tabela de `reserved` acima fica como história
+  // do eixo de FREQUÊNCIA — 6.144 era o último degrau seguro enquanto o gatilho era
+  // `limit.input − reserved`.
+  //
   // `tool_output.max_bytes` NÃO É ALAVANCA PARA O PAYLOAD DE COMPACTAÇÃO — FECHADO EM
   // 2026-09-17, e a dúvida que estava escrita aqui ("não deu para confirmar daqui o que ele
   // limita no que é ENVIADO") morre com o binário, sem proxy.
@@ -176,6 +187,7 @@
   //
   // `preserve_recent_tokens` continua 6.000 — ver a nota de 2026-09-05 logo abaixo.
   "compaction": {
+    "buffer": 20480,
     "prune": true,
     "reserved": 6144,
     "preserve_recent_tokens": 6000
