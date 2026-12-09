@@ -1,5 +1,11 @@
 # OpenCode + llama.cpp + Ollama nesta máquina: guia de configuração local
 
+> **Atualização de 2026-12-09: MCP do Visual Paradigm, desconectado por padrão.** A entrada
+> `mcp.vp` aponta para `http://127.0.0.1:8931/mcp`, que só responde com o Visual Paradigm aberto.
+> As 26 tools passam da folga de schema dos modelos locais; por isso a entrada fica em
+> `"enabled": false` e não há filtro em `tools`. Detalhes no
+> [guia do MCP do Visual Paradigm](guia-visual-paradigm-mcp-local.md).
+
 > **Atualização de 2026-11-26: o 27B volta a ser instruído em português.** O `idioma-pt-br.ts`
 > ficou fora de carga de 13/10 a 26/11, desde a migração para a v2. Nos dados de 23 a 26/11 do
 > `opencode.db`, 25 de 258 textos do 27B (≈10%) saíram em inglês, todos narração entre chamadas de

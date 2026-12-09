@@ -240,6 +240,8 @@
     "slack_*upload*": "ask"
   },
   "mcp": {
+    // Visual Paradigm (plugin NetscapeNav 0.4.2): só responde com o VP aberto; 26 tools — ligar sob demanda (2026-12-09)
+    "vp": {"type": "remote", "url": "http://127.0.0.1:8931/mcp", "enabled": false},
     "cbm": {
       // codebase-memory-mcp — grafo de código local, servidor stdio. Entrou em 2026-09-04
       // porque a recuperação era o gargalo REAL: na mesma tarefa, o `typescript` gastou 244

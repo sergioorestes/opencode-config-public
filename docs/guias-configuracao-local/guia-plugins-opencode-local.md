@@ -1,5 +1,10 @@
 # Plugins do OpenCode nesta máquina: instalação, configuração e ajuste para o 27B e o 9B
 
+> **Atualização de 2026-12-09: MCP do Visual Paradigm, desativado por padrão.** Servidor MCP
+> remoto em loopback (`http://127.0.0.1:8931/mcp`), separado dos plugins deste guia, servido pelo
+> plugin do Visual Paradigm CE 18.1. Entrada `mcp.vp` com `"enabled": false`: habilite em /mcps com
+> o Visual Paradigm aberto. Consulte o [guia do MCP do Visual Paradigm](guia-visual-paradigm-mcp-local.md).
+
 > **Atualização de 2026-11-26: `idioma-pt-br.ts` de volta, agora na v2.** O plugin ficou fora de
 > carga de 13/10 a 26/11: a migração para a v2 o arquivou e ninguém o portou, embora o hook
 > `experimental.chat.system.transform` continue existindo. Medido no `opencode.db` (23–26/11, 258
