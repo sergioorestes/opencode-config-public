@@ -366,6 +366,27 @@ On cost, Portuguese prose takes 0.284 tokens per character against 0.243 for Eng
 server's `/tokenize` on the real narration). In practice the narration that drifted into English was longer, with a
 median of 132 tokens against 54. Letting the model narrate in English would not have saved time.
 
+## Update (2026-12-13): a long-lived session grows the compaction summary past the output ceiling
+
+A second, opposite failure mode for `Compaction summary reached the output token limit`, unrelated to an
+oversized prompt. After a single OpenCode session was kept alive for two days (31 consecutive automatic
+compactions on the same session), compaction began to fail. The cause is not the input: the summary **output**
+grows recursively. Each compaction is handed the previous `<conversation-checkpoint>` and asked to consolidate
+it with the newer history, and the 9B does not compress the carried checkpoint — it accumulates. The generated
+summary grew monotonically across cycles (≈ 1,157 → 5,999 → 6,241 → … → 8,161 → 8,192 tokens) until it hit
+`max_tokens`, which equals the compactor's `limit.output` of 8,192. On the server the signature is the opposite of
+the prompt-overflow case: `eval time = … / 8192 tokens` with `truncated = 0` — the model generates up to the
+ceiling and stops on `length`, not because the input window is full. One failure produced 8,192 output tokens from
+only 2,200 of input (28,319 cached): the input fit; the target did not.
+
+Raising `limit.output` is the wrong fix. On the 9B running on CPU, generating 8,192 tokens already costs 43–55 min
+per compaction (`eval time` 2.6–3.3 M ms in the compactor log); doubling the ceiling doubles that and contends with
+the 27B on the same machine. The ceiling is not the bug; the recursion is. The fix is session hygiene: a fresh
+session resets the checkpoint, so the first compaction drops back to roughly 1–2k output tokens. Do not keep one
+session alive for days, nor let it accumulate dozens of compactions. One trap worth naming: `opencode --continue`
+re-opens the doomed session and re-triggers the same failing loop, so recover by starting OpenCode without
+`--continue`.
+
 ## Use it
 
 Build the merged GGUF as above, then swap the model and the sampler, and drop `--lora`:
