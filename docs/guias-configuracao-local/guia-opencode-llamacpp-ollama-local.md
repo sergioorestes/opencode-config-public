@@ -1192,6 +1192,28 @@ preservado. Essa era a política de 20/10, substituída em 23/10:
 O gatilho da sessão do 27B hoje é 40.960 (§8.3); não confundir esse gatilho com o orçamento
 do pedido enviado ao 9B. Detalhes do corpo efetivo no guia de plugins, seção 10.1.1.
 
+**Correção de 2026-12-13 — mesmo erro, causa oposta: o RESUMO estoura o teto de saída.** O
+erro `Compaction summary reached the output token limit` tem uma segunda causa, independente do
+prompt grande da correção de 20/10. Na `ses_d99b16473ffe` (sessão mantida viva ~2 dias, 31
+compactações seguidas) a falha veio do **crescimento recursivo do resumo**, não da entrada: cada
+compactação recebe o `<conversation-checkpoint>` anterior e é instruída a consolidá-lo com o
+histórico novo, e o 9B **não comprime o checkpoint carregado — acumula**. A saída gerada subiu
+de forma monótona ao longo dos ciclos (≈1.157 → 5.999 → 6.241 → … → 8.161 → 8.192) até bater o
+`max_tokens` do posto (= `limit.output: 8192`). No servidor o sinal é o oposto do caso de 20/10:
+`eval time = … / 8192 tokens` com `truncated = 0` (o modelo gera até o teto e para por `length`,
+não por janela de entrada cheia). Uma das falhas gerou 8.192 com apenas 2.200 de entrada
+(`cache.read` 28.319): a entrada cabia; o alvo é que não cabia na saída.
+
+Por que **não** subir `limit.output`/`max_tokens`: na 9B em CPU pura, gerar 8.192 tokens já custa
+43–55 min por compactação (`eval time` 2,6–3,3 M ms medidos no `llama-server-compactor.log`);
+dobrar o teto dobra o tempo e ainda disputa a GPU/CPU com o 27B (soma-zero — §9.2 do guia de
+plugins). O teto não é o defeito; a recursão é. Correção = **higiene de sessão**: uma sessão nova
+reinicia o checkpoint (a 1ª compactação volta a ~1–2k de saída); não manter uma sessão única viva
+por dias nem deixá-la acumular dezenas de compactações. Atenção: `opencode --continue` reabre a
+sessão condenada e dispara a compactação automática de novo — na recuperação, suba o OpenCode
+**sem `--continue`**. Diagnóstico: `session_message` com `type=compaction` em `opencode.db` (ver
+`tokens.output` crescer ciclo a ciclo) e `eval time = … / 8192 tokens` no log do compactador.
+
 ### 8.4 O plugin escolhe o compactador pelo modelo efetivo
 
 O OpenCode v2 não possui `agent.compaction.model`. A política vive no
