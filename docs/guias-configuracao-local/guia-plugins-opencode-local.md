@@ -2153,7 +2153,8 @@ contém a conversa. Falha ao gravar não interrompe a compactação. Serve ao
 **Donos da sessão.** `registrarDono()` grava o `sessionID` do último pedido local `primary` em
 `dono-27b` e o da última compactação local em `dono-compactor`, no mesmo diretório. Títulos e
 modelos pagos não gravam. O `bin/prioridade-27b.sh` não pausa o 9B quando os dois coincidem
-(guia do llama.cpp, seção 6).
+(guia do llama.cpp, seção 6). Desde 2026-12-22 ele também confere se o PID do pidfile é de um
+`llama-server` antes de pausar ou retomar.
 
 O launcher espera até seis segundos deliberados pela cauda do turno do 27B antes de escolher
 threads; servidor ocupado não é reiniciado. Ativação, medições anteriores e limites da
@@ -2314,7 +2315,7 @@ cd ~/.config/opencode && bun install && npx tsc --noEmit
 # `vram_free_mib`, que só devolve número
 bash ~/.config/opencode/tests/llama-launcher.test.sh
 
-# vigia: mesma sessão no 27B e no compactor não pausa
+# vigia: mesma sessão no 27B e no compactor não pausa; PID reciclado não recebe sinal
 bash ~/.config/opencode/tests/prioridade-27b.test.sh
 
 # compactação em `Cannot connect to API`: o launcher disse "started", mas a :8010 subiu?

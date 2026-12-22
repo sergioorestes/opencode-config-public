@@ -4,7 +4,9 @@
 > com `llama-server subiu mas não ficou pronto em 300 s` sem que nenhum `llama-server` tivesse
 > subido. O pidfile do 27B sobreviveu ao reboot, o PID gravado passou a ser de uma thread de outro
 > programa, e o `is_running`, que só fazia `kill -0`, respondeu `already_running`. Agora o
-> `is_running` também exige `e_llama_server`. Seções 6.1 e 12 e armadilha 16.
+> `is_running` também exige `e_llama_server`. Seções 6.1 e 12 e armadilha 16. O vigia
+> `prioridade-27b.sh` lia o pidfile do compactor com a mesma falha e ganhou a mesma conferência
+> (seção 6). O hook `pre-commit` deste repositório, que faltava no clone, foi reinstalado (seção 12).
 
 > **Atualização de 2026-12-09: MCP do Visual Paradigm, desconectado por padrão.** A entrada
 > `mcp.vp` aponta para `http://127.0.0.1:8931/mcp`, que só responde com o Visual Paradigm aberto.
@@ -911,6 +913,10 @@ ficar congelado. Com o compactor pausado, o `/health` da `:8010` não responde; 
 interpreta isso como "fora do ar" e não derruba nada. Um `/stop/compactor` durante a pausa
 responde `still_running` e o processo só termina quando o vigia o retoma.
 
+Desde 2026-12-22 o vigia só manda sinal se o PID do pidfile for de um `llama-server`
+(`pid_compactor`). O pidfile sobrevive ao reboot, e o PID gravado pode passar a ser de outro
+programa: sem a conferência, o `SIGCONT` da subida iria para ele (seção 6.1).
+
 **A própria sessão não é pausada (desde 2026-11-24).** O hook `http.request` do
 `plugin/llama-launcher.ts` grava o `sessionID` do último pedido local ao 27B em
 `~/.local/share/llama-launcher/dono-27b` e o da última compactação local em `dono-compactor`.
@@ -1723,7 +1729,8 @@ curl -s localhost:8011/health | grep -o '"args_stale":[a-z]*'      # true = daem
 # `vram_free_mib`, que só devolve número
 cd ~/.config/opencode && bash tests/llama-launcher.test.sh
 
-# vigia: só cede à compactação da própria sessão; donos registrados pelo plugin
+# vigia: só cede à compactação da própria sessão e não sinaliza PID reciclado; donos
+# registrados pelo plugin
 bash ~/.config/opencode/tests/prioridade-27b.test.sh
 for f in ~/.local/share/llama-launcher/dono-*; do echo "$(basename $f)=$(cat $f)"; done
 
@@ -1738,8 +1745,12 @@ bun run ~/.config/opencode/bin/medir-vias.ts 30
 # conte ~2,5 min por geração no 27B, porque o estado SSM recomeça do último checkpoint de contexto
 python3 ~/.config/opencode/bin/replay-sessao.py --help
 
-# guarda da configuração (roda também no pre-commit)
+# guarda da configuração (roda também no pre-commit, ~18 s por commit)
 ~/.config/opencode/bin/conferir-config.sh
+# o git não versiona hook: clone novo vem sem ele, e nada avisa. Confira e, se faltar, instale
+# (o comando escreve também nos repos de `bin/repos-aderentes.sh`; preserva hook de outra origem)
+ls -l ~/.config/opencode/.git/hooks/pre-commit
+~/.config/opencode/bin/conferir-config.sh --instalar-hooks
 
 # a config resolvida NÃO cabe no buffer de pipe (65.536 bytes): leia por arquivo, nunca por
 # `| less`, ou o JSON chega cortado. Detalhe na armadilha 11 do guia de plugins.
@@ -1775,6 +1786,7 @@ A rodada de 2026-10-14 acrescentou ao retrato do `~/.claude` os servidores `mcp-
 (`~/.local/bin/codebase-memory-mcp`) e `mcp-docs`, este com `type` e `url` e **sem
 `command`** — servidor remoto, que a checagem de binário existente não alcança, porque ela só
 olha entradas com `command`. Os perfis `.claude-work` e `.claude-personal` já estavam em dia.
+A de 2026-12-22 acrescentou o `visual-paradigm`, também remoto; os outros dois perfis não mudaram.
 
 Logs:
 
@@ -2090,4 +2102,7 @@ mocks de processo e porta; não equivale a uma nova reprodução do deadlock no 
 *Complemento de 2026-12-22: o teste de PID reciclado falhou antes da correção do `is_running` e
 passou depois, com o resto de `tests/llama-launcher.test.sh`. No launcher real, sem o pidfile velho,
 o 27B ficou pronto em 14 s e respondeu a um prompt curto. Depois do restart da unit, o `/health`
-deu `args_stale: false` e o 27B seguiu com o mesmo PID. O ciclo completo com reboot não foi repetido.*
+deu `args_stale: false` e o 27B seguiu com o mesmo PID. O ciclo completo com reboot não foi repetido.
+No vigia, o teste de PID reciclado também falhou antes e passou depois; a unit foi reiniciada com o
+código novo, mas nenhuma pausa real do compactor foi observada ainda. O hook `pre-commit` foi
+exercitado nos dois sentidos: recusou `bin/` fora do stage e passou com tudo em stage.*
