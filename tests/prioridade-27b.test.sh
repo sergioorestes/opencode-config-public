@@ -24,3 +24,18 @@ caso nao ses_a - "sem dono do compactor pausa como antes"
 caso nao "" "" "donos vazios não contam como mesma sessão"
 
 echo "ok: prioridade-27b só cede à compactação da própria sessão"
+
+pid_como() {
+    local pid
+    (exec -a "$1" sleep 30) & pid=$!
+    sleep 0.2
+    echo "$pid" > "$PID_FILE"
+    [[ "$(pid_compactor)" == "$pid" ]] && echo sim || echo nao
+    kill "$pid" 2>/dev/null
+}
+
+[[ "$(pid_como llama-server 2>/dev/null)" == sim ]] || { echo "FALHOU: llama-server do pidfile deve ser aceito" >&2; exit 1; }
+[[ "$(pid_como slack 2>/dev/null)" == nao ]] || { echo "FALHOU: PID reciclado não pode receber sinal" >&2; exit 1; }
+rm -f "$PID_FILE"
+[[ -z "$(pid_compactor)" ]] || { echo "FALHOU: sem pidfile não há PID" >&2; exit 1; }
+echo "ok: prioridade-27b não sinaliza PID reciclado"

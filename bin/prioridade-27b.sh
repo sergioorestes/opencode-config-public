@@ -9,6 +9,13 @@ pausado=""
 
 log() { echo "$(date '+%Y-%m-%d %H:%M:%S') INFO prioridade-27b $*" >&2; }
 ocupado() { curl -s -m 2 "http://127.0.0.1:$1/slots" 2>/dev/null | grep -q '"is_processing":true'; }
+# pidfile sobrevive ao reboot: o PID pode ser hoje de outro programa
+pid_compactor() {
+    local pid
+    pid=$(cat "$PID_FILE" 2>/dev/null) && [[ -n "$pid" ]] || return 1
+    tr '\0' ' ' 2>/dev/null < "/proc/$pid/cmdline" | grep -q 'llama-server' || return 1
+    echo "$pid"
+}
 # compactação em segundo plano da sessão que ocupa o 27B: pausar só adia o próprio resumo
 mesma_sessao() {
     local a b
@@ -27,7 +34,7 @@ trap retoma EXIT
 trap 'exit 0' INT TERM
 
 # vigia morto com o compactor parado o deixaria congelado — destrava na subida
-pid=$(cat "$PID_FILE" 2>/dev/null) && [[ -n "$pid" ]] && kill -CONT "$pid" 2>/dev/null
+pid=$(pid_compactor) && kill -CONT "$pid" 2>/dev/null
 
 log "no ar (intervalo ${INTERVALO}s)"
 while true; do
@@ -35,8 +42,7 @@ while true; do
         retoma
     elif ocupado 8009; then
         if [[ -z "$pausado" ]]; then
-            pid=$(cat "$PID_FILE" 2>/dev/null)
-            if [[ -n "$pid" ]] && ocupado 8010 && kill -STOP "$pid" 2>/dev/null; then
+            if pid=$(pid_compactor) && ocupado 8010 && kill -STOP "$pid" 2>/dev/null; then
                 pausado=$pid
                 log "pausado PID $pid (27B calculando)"
             fi
