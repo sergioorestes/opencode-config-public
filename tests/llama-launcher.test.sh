@@ -229,3 +229,22 @@ assert_igual '"status":"still_running"' \
     "$(parar 999 | head -1 | grep -o '"status":"still_running"')" \
     "e a saída segue sendo still_running, para o operador decidir"
 echo "ok: stop_model escala para SIGKILL apenas quando o LISTEN já caiu"
+
+is_run=$(sed -n '/^is_running() {/,/^}/p;/^e_llama_server() {/,/^}/p' "$LAUNCHER")
+[[ "$is_run" == *is_running* && "$is_run" == *e_llama_server* ]] || { echo "is_running/e_llama_server não encontradas" >&2; exit 1; }
+
+vivo_como() {
+    FUNCAO="$is_run" NOME="$1" bash -c '
+        pf=$(mktemp)
+        (exec -a "$NOME" sleep 30) & pid=$!
+        trap "kill $pid 2>/dev/null; rm -f $pf" EXIT
+        sleep 0.2
+        echo "$pid" > "$pf"
+        eval "$FUNCAO"
+        is_running "$pf" && echo sim || echo nao
+    ' 2>/dev/null
+}
+
+assert_igual "sim" "$(vivo_como llama-server)" "llama-server vivo conta como rodando"
+assert_igual "nao" "$(vivo_como slack)" "PID reciclado por outro programa não conta como rodando"
+echo "ok: is_running rejeita PID reciclado"

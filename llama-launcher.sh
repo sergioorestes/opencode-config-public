@@ -2510,7 +2510,7 @@ is_running() {
     local pid_file="$1"
     [[ -f "$pid_file" ]] || return 1
     local pid; pid=$(cat "$pid_file" 2>/dev/null) || return 1
-    [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null
+    [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null && e_llama_server "$pid"
 }
 
 # PID de quem está REALMENTE escutando numa porta, independente do que o pidfile diz.

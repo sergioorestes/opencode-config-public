@@ -1,5 +1,9 @@
 # Plugins do OpenCode nesta máquina: instalação, configuração e ajuste para o 27B e o 9B
 
+> **Atualização de 2026-12-22: `llama-server subiu mas não ficou pronto em 300 s` sem servidor
+> nenhum.** O `llama-launcher.ts` não mudou; a causa era o launcher responder `already_running` por
+> causa de um pidfile com PID reciclado depois de um reboot. Detalhes em 6.1.
+
 > **Atualização de 2026-12-09: MCP do Visual Paradigm, desativado por padrão.** Servidor MCP
 > remoto em loopback (`http://127.0.0.1:8931/mcp`), separado dos plugins deste guia, servido pelo
 > plugin do Visual Paradigm CE 18.1. Entrada `mcp.vp` com `"enabled": false`: habilite em /mcps com
@@ -720,6 +724,13 @@ já caiu, e `reconciliar_pidfile` deixa de tratar PID vivo sem LISTEN como servi
 exatamente para que o estado volte a ser o `connection refused` que este parágrafo supõe. O
 incidente completo está na seção 6 e na armadilha 15 do
 [guia do llama.cpp](guia-opencode-llamacpp-ollama-local.md).
+
+**"Subiu mas não ficou pronto" também pode enganar (2026-12-22).** O plugin trata o HTTP 200 do
+`/start/ud4xl` como servidor a caminho e espera 300 s pelo `/health` da `:8009`. `already_running`
+também é 200, e naquele dia era falso: o pidfile vinha de antes do reboot e o PID pertencia a outro
+programa. O `plugin.log` mostra a diferença: `start/ud4xl (tentativa 1) → {"status":"already_running"…}`
+logo depois de `servidor :8009 fora do ar`. O conserto está no `is_running` do launcher (seção 6.1 e
+armadilha 16 do [guia do llama.cpp](guia-opencode-llamacpp-ollama-local.md)).
 
 ### 6.2 `idioma-pt-br.ts` — português nos dois pontos que o `AGENTS.md` não segura
 

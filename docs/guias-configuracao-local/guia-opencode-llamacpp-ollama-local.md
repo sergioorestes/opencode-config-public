@@ -1,5 +1,11 @@
 # OpenCode + llama.cpp + Ollama nesta máquina: guia de configuração local
 
+> **Atualização de 2026-12-22: pidfile com PID reciclado depois de um reboot.** O OpenCode falhou
+> com `llama-server subiu mas não ficou pronto em 300 s` sem que nenhum `llama-server` tivesse
+> subido. O pidfile do 27B sobreviveu ao reboot, o PID gravado passou a ser de uma thread de outro
+> programa, e o `is_running`, que só fazia `kill -0`, respondeu `already_running`. Agora o
+> `is_running` também exige `e_llama_server`. Seções 6.1 e 12 e armadilha 16.
+
 > **Atualização de 2026-12-09: MCP do Visual Paradigm, desconectado por padrão.** A entrada
 > `mcp.vp` aponta para `http://127.0.0.1:8931/mcp`, que só responde com o Visual Paradigm aberto.
 > As 26 tools passam da folga de schema dos modelos locais; por isso a entrada fica em
@@ -983,6 +989,19 @@ Daí as três guardas de hoje, todas presas por teste em `tests/llama-launcher.t
 - **`reavaliar_compactor`** — lê a saída do `stop_model` e **aborta** o reinício em
   `still_running`, em vez de cair num `start_model` que responderia `already_running`.
 
+**O caso que essas guardas não cobriam: PID reciclado (2026-12-22).** Os pidfiles ficam em
+`~/.local/share/llama-launcher/`, que sobrevive ao reboot. Depois de um boot às 15:22, o
+`llama-server-ud4xl.pid` ainda dizia `15753`, número que o kernel já tinha dado a uma thread do
+Slack. `kill -0` aceita ID de thread, então o `is_running` dizia "vivo"; `zumbi_sem_listen` via que
+não era um `llama-server` e, corretamente, não matava nada; e o `reconciliar_pidfile` devolvia
+"está tudo certo". Resultado: `/start/ud4xl` respondeu `already_running` com a `:8009` vazia, e o
+plugin esperou 300 s por um servidor que nunca foi iniciado. Pelo mesmo caminho, um
+`/stop/ud4xl` teria mandado SIGTERM ao programa errado.
+
+O `is_running` agora só responde sim se o PID existe **e** o `cmdline` é de um `llama-server`
+(`e_llama_server`). Com o pidfile velho tratado como morto, o start sobe o servidor e regrava o
+arquivo. A regressão está em `tests/llama-launcher.test.sh` ("PID reciclado").
+
 ---
 
 ## 7. Ollama (`:11434`): o que sobrou dele
@@ -1690,6 +1709,14 @@ P=$(cat ~/.local/share/llama-launcher/llama-server-compactor.pid 2>/dev/null)
 [ -n "$P" ] && { grep -E 'VmRSS|VmSwap' /proc/$P/status; cat /proc/$P/wchan; echo; }
 curl -s -X POST localhost:8011/stop/compactor                      # `killed` = zumbi removido
 
+# `subiu mas não ficou pronto em 300 s`: o servidor chegou a ser iniciado? Sem linha
+# `=== wall-clock` deste boot no log, não. Confira de quem é o PID do pidfile (armadilha 16);
+# use /proc, porque `ps -p` não mostra ID de thread
+uptime -s; grep -a '=== wall-clock' ~/.local/share/llama-launcher/llama-server-ud4xl.log | tail -1
+P=$(cat ~/.local/share/llama-launcher/llama-server-ud4xl.pid)
+grep -E '^(Name|Tgid|Pid)' /proc/$P/status; tr '\0' ' ' < /proc/$P/cmdline; echo
+curl -s localhost:8011/health | grep -o '"args_stale":[a-z]*'      # true = daemon com script antigo
+
 # regressão da seleção (ocioso=10/20, ocupado=4/4, falha=4/4, vigia ativo=10/20,
 # vigia ativo com sonda falhando=4/4, override preservado), da
 # reavaliação na compactação (sobe 4/4 ocioso, nunca rebaixa, não derruba ocupado) e do
@@ -1905,7 +1932,8 @@ thrashing (VmSwap 12,4 GB) quando o problema era a bancada.
     teardown em deadlock — SIGTERM aceito, socket de LISTEN fechado, threads em
     `futex_wait_queue` — que deixa o pidfile mentindo `running` e faz o launcher responder
     `already_running` e `still_running` sem servidor nenhum na porta. **Não diagnostique pelo
-    `/health` do launcher nem pelo `is_running`:** os dois olham o PID, e o PID existe. Quem
+    `/health` do launcher nem pelo `is_running`:** os dois olham o processo (PID e, desde
+    2026-12-22, se é um `llama-server`), e o processo existe. Quem
     prova é `ss -ltnp | grep 8010` vindo vazio com uma ESTAB aberta. Desde 2026-10-24 o
     `stop_model` escala para `SIGKILL` nesse caso específico e devolve `killed`, então um
     `POST /stop/compactor` resolve; a receita de diagnóstico está na seção 12 e o incidente
@@ -1914,6 +1942,14 @@ thrashing (VmSwap 12,4 GB) quando o problema era a bancada.
     ~13–20 s, não o turno. E o `fetch` do provider segue sem timeout de requisição, de modo que
     qualquer outra forma de servidor mudo volta a prender o turno; é por isso que a guarda mira
     em não deixar servidor mudo existir.
+
+16. **`subiu mas não ficou pronto em 300 s` pode significar que nada subiu.** A mensagem é do
+    plugin, que confia no HTTP 200 do launcher, e `already_running` também é 200. Se o log citado
+    não tem linha `=== wall-clock` deste boot, o `llama-server` não foi iniciado. Em 2026-12-22 a
+    causa foi um pidfile anterior ao reboot com o PID reciclado (seção 6.1), corrigida no
+    `is_running`. Editar o `llama-launcher.sh` não muda o daemon que já está no ar: com
+    `args_stale: true` no `/health`, rode `systemctl --user restart llama-launcher.service`. O
+    modelo carregado não cai, porque a unit usa `KillMode=process`.
 
 ---
 
@@ -2050,3 +2086,8 @@ mocks de processo e porta; não equivale a uma nova reprodução do deadlock no 
 *Revisão de 2026-11-23: seção 8.2 aponta o erro "not available in this session's location" para o
 `recent` antigo do `model.json`; conferido com `opencode run -m claude-agent/opus` (OK) e
 `-m anthropic/claude-opus-5-5` (`Model unavailable`).*
+
+*Complemento de 2026-12-22: o teste de PID reciclado falhou antes da correção do `is_running` e
+passou depois, com o resto de `tests/llama-launcher.test.sh`. No launcher real, sem o pidfile velho,
+o 27B ficou pronto em 14 s e respondeu a um prompt curto. Depois do restart da unit, o `/health`
+deu `args_stale: false` e o 27B seguiu com o mesmo PID. O ciclo completo com reboot não foi repetido.*
