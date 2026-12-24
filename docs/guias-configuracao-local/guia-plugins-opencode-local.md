@@ -1,5 +1,10 @@
 # Plugins do OpenCode nesta máquina: instalação, configuração e ajuste para o 27B e o 9B
 
+> **Atualização de 2026-12-24: aliases do `claude-agent` na família 5.6.** `claude-agent/opus` e
+> `claude-agent/sonnet` resolvem para `claude-opus-5-6` e `claude-sonnet-5-6`; o `haiku` segue no 5.5.
+> Nenhum plugin mudou. Sessão aberta e `serve --service` mostram o rótulo antigo até reiniciar.
+> Detalhes em 7.5.
+
 > **Atualização de 2026-12-22: `llama-server subiu mas não ficou pronto em 300 s` sem servidor
 > nenhum.** O `llama-launcher.ts` não mudou; a causa era o launcher responder `already_running` por
 > causa de um pidfile com PID reciclado depois de um reboot. Detalhes em 6.1.
@@ -1762,10 +1767,10 @@ o `claude` instalado (Claude Code) pelo Agent SDK e usa o login dele; o OpenCode
   perfil. Conferido em 2026-11-21: `--work` grava a sessão do Claude Code em `~/.claude-work` e
   `--personal` em `~/.claude-personal`, sem tocar o diretório da outra conta.
 - **Modelos:** os aliases `claude-agent/opus`, `claude-agent/sonnet` e `claude-agent/haiku`, que hoje
-  resolvem para `claude-opus-5-5`, `claude-sonnet-5-5` e `claude-haiku-5-5`. O Claude Code não
-  oferece os IDs 5.5 explícitos, então um update do `claude` pode trocar o modelo do alias.
+  resolvem para `claude-opus-5-6`, `claude-sonnet-5-6` e `claude-haiku-5-5`. O Claude Code não
+  oferece os IDs 5.6 explícitos, então um update do `claude` pode trocar o modelo do alias.
 - **Config:** `claude-agent` em `enabled_providers` (o `anthropic` saiu) e o bloco
-  `provider.claude-agent.models` com os rótulos `Claude … 5.5 ({env:OPENCODE_PERFIL_CLAUDE})`.
+  `provider.claude-agent.models` com os rótulos `Claude … 5.6 ({env:OPENCODE_PERFIL_CLAUDE})` (Haiku: 5.5).
 - **Ferramentas:** são as do OpenCode, com permissões e guardas, mas rodam uma de cada vez neste
   provider (limitação do SDK).
 - **Compactação:** o `llama-launcher.ts` mapeia `claude-agent/opus` → `claude-agent/haiku` no hook
@@ -2043,7 +2048,7 @@ chamadas encadeadas por turno aciona os avisos mais cedo do que a calibração p
 
 > **Contrato da v2 (atualizado em 2026-10-15):** não existe mais `agent.compaction.model`.
 > O hook `compaction` preenche `result` com uma geração dedicada para os modelos pagos:
-> Haiku 5.5 para Opus 5.5 e Luna `low` para Terra. Qwen3.8 continua nos hooks de redirecionamento
+> Haiku 5.5 para Opus 5.6 e Luna `low` para Terra. Qwen3.8 continua nos hooks de redirecionamento
 > ao provider `compactor` em `:8010`, executando o Qwen3.5 9B local. Os blocos de provider e
 > agente abaixo descrevem o mecanismo anterior da v1.
 
@@ -2401,7 +2406,7 @@ diretório.
    tipo (`limit.input` é o caso conhecido). Cast estreito e comentado, nunca afrouxar o
    `strict`.
 7. **A v2 não possui `agent.compaction.model`.** O hook `compaction` preenche `result` para
-   Opus 5.5 → Haiku 5.5 e Terra → Luna `low`; para Qwen3.8 ele deixa o núcleo continuar e os
+   Opus 5.6 → Haiku 5.5 e Terra → Luna `low`; para Qwen3.8 ele deixa o núcleo continuar e os
    hooks `model.request`/`http.request` redirecionam somente a compactação ao 9B local.
 8. **Plugin de TUI em `plugin/` é rejeitado**, e plugin de servidor em `tui-plugins/` não
    carrega. São carregadores diferentes, com listas diferentes.

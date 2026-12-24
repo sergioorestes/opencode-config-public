@@ -780,7 +780,7 @@ if [ -r "$wrapper" ] && [ -n "${MODELOS_DO_REPO:-}" ]; then
   modelo_alias=$(grep -oP '^_MODELO_DO_ALIAS="\K[^"]+' "$wrapper" || true)
   if [ -n "$modelo_alias" ]; then
     if [ "$modelo_alias" = "claude-agent/opus" ]; then
-      ok "wrapper: aliases Claude iniciam no Opus 5.5"
+      ok "wrapper: aliases Claude iniciam no Opus 5.6"
     else
       erro "wrapper: aliases Claude deveriam iniciar em \`claude-agent/opus\`, mas usam \`$modelo_alias\`"
     fi

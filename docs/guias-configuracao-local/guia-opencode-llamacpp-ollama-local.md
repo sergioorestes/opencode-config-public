@@ -1,5 +1,11 @@
 # OpenCode + llama.cpp + Ollama nesta máquina: guia de configuração local
 
+> **Atualização de 2026-12-24: Claude Opus 5.6 e Sonnet 5.6.** Os aliases `claude-agent/opus` e
+> `claude-agent/sonnet` passaram a resolver para `claude-opus-5-6` e `claude-sonnet-5-6` com o
+> `claude` 2.1.358; no `opencode.jsonc` só mudaram os rótulos do `/model`. O Haiku continua no 5.5.
+> Conferido com chamadas reais nos dois perfis pelo `claude` e, pelo `opencode run`, no pessoal.
+> O Codex CLI foi de 0.177.4 para 0.180.0 (`codex update`). Seções 8.2 e 8.4 e guia de plugins, 7.5.
+
 > **Atualização de 2026-12-22: pidfile com PID reciclado depois de um reboot.** O OpenCode falhou
 > com `llama-server subiu mas não ficou pronto em 300 s` sem que nenhum `llama-server` tivesse
 > subido. O pidfile do 27B sobreviveu ao reboot, o PID gravado passou a ser de uma thread de outro
@@ -1122,8 +1128,8 @@ São **estes dois** os providers locais — o `"ollama"` que existia aqui foi re
 |---|---|
 | `build` (padrão do `opencode` puro), `dotnet`, `python`, `typescript` | `llamacpp/qwen3.8-27b` |
 | `general`, `explore` (subagentes) | `llamacpp/qwen3.8-27b` |
-| `plan` | `claude-agent/sonnet` (Sonnet 5.5) |
-| `model` (topo do config) | `claude-agent/sonnet` (Sonnet 5.5) |
+| `plan` | `claude-agent/sonnet` (Sonnet 5.6) |
+| `model` (topo do config) | `claude-agent/sonnet` (Sonnet 5.6) |
 | `small_model` | `claude-agent/haiku` (Haiku 5.5) |
 
 Os seis agentes do 27B (`build`, `dotnet`, `python`, `typescript`, `general` e `explore`) rodam
@@ -1138,13 +1144,13 @@ Três entradas desta tabela mudaram em 2026-09-29/30 e vale registrar o que saiu
   e com os subagentes no mesmo modelo das vias primárias **não existe mais via local que avise
   o operador de que está fora do teto** — a checagem passou a ser inteiramente do prompt.
 - **`geral`, `editor` e `compilador` deixaram de existir.** Não há mais agente apontando para
-  `claude-sonnet-5-5` além do `plan` e do `/escalar`. Desde 2026-11-21 o Claude roda pelo provider
+  `claude-agent/sonnet` além do `plan` e do `/escalar`. Desde 2026-11-21 o Claude roda pelo provider
   nativo `claude-agent` (aliases `opus`, `sonnet` e `haiku`), e o `anthropic` saiu do
   `enabled_providers`. Se a TUI abrir num `anthropic/*` e acusar "not available in this
   session's location", é o modelo antigo em `~/.local/state/opencode/model.json`: ver o guia de
   plugins, seção 7.5.
 - **`agent.compaction` deixou de existir na v2.** O hook do plugin aplica a política atual:
-  Qwen3.8 → Qwen3.5 9B local, Opus 5.5 → Haiku 5.5 e Terra → Luna `low` (seção 8.4).
+  Qwen3.8 → Qwen3.5 9B local, Opus 5.6 → Haiku 5.5 e Terra → Luna `low` (seção 8.4).
 
 O provider `openai` (`gpt-6.2-sol`, `gpt-6.1-terra` e `gpt-6-luna`) também está registrado.
 O lançamento `oc-codex-work` usa Sol com variante `medium`; o comando `/escalar` usa Terra
@@ -1247,7 +1253,7 @@ O OpenCode v2 não possui `agent.compaction.model`. A política vive no
 | Modelo da sessão | Modelo que produz o resumo | Mecanismo |
 |---|---|---|
 | `llamacpp/qwen3.8-27b` | `compactor/qwen35-9b-q4km` | mantém o modelo público, troca o `baseURL` para `:8010` e fixa `model: qwen35-9b-q4km` no corpo HTTP |
-| `claude-agent/opus` (Opus 5.5) | `claude-agent/haiku` (Haiku 5.5) | o hook `compaction` chama `generate.text` e preenche `result` |
+| `claude-agent/opus` (Opus 5.6) | `claude-agent/haiku` (Haiku 5.5) | o hook `compaction` chama `generate.text` e preenche `result` |
 | `openai/gpt-6.2-sol`, variante `medium` | `openai/gpt-6-luna`, variante `low` | o hook `compaction` chama `generate.text` e preenche `result` |
 | `openai/gpt-6.1-terra` | `openai/gpt-6-luna`, variante `low` | o hook `compaction` chama `generate.text` e preenche `result` |
 
@@ -1288,8 +1294,8 @@ configured" até para o `cbm` e não serve de prova; confira no sidebar da sess�
 |---|---|---|
 | `opencode` puro | Qwen3.8 27B local | **Qwen3.5 9B local (`:8010`)** |
 | `oc-qwen-local` (alias + `llamacpp/qwen3.8-27b`) | Qwen3.8 27B local | Qwen3.5 9B local (`bin/opencode:860-862`) |
-| `oc-claude-work` / `oc-claude-personal` | Claude Opus 5.5 | Claude Haiku 5.5 |
-| alias + `--agent plan` | Claude Sonnet 5.5 | Claude Haiku 5.5 |
+| `oc-claude-work` / `oc-claude-personal` | Claude Opus 5.6 | Claude Haiku 5.5 |
+| alias + `--agent plan` | Claude Sonnet 5.6 | Claude Haiku 5.5 |
 | `oc-codex-work` | GPT-6.2 Sol (`variant: medium`) | GPT-6 Luna (`variant: low`) |
 
 Os aliases do **OpenCode** são de shell, definidos no bloco iniciado em `~/.bashrc:235`, e
@@ -1315,7 +1321,7 @@ No TUI v2, `bin/opencode` consome o sufixo `#medium` antes de chamar o binário:
 para o campo `model` não seleciona a variante e pode fazer o OpenCode restaurar outro modelo.
 
 Com `--agent dotnet`, `python` ou `typescript` em modelo pago (`-m`/alias `anthropic/*` ou
-`openai/*`, como `oc-claude-work` em Opus 5.5 e `oc-codex-work` em Sol), a mesma tradução troca
+`openai/*`, como `oc-claude-work` em Opus 5.6 e `oc-codex-work` em Sol), a mesma tradução troca
 o prompt do agente por `prompts/<agente>-pago.md` e os comandos da via por
 `prompts/<comando>-pago.md`: `/csharp14` no `dotnet`, `/python312` e `/python314` no `python`
 (2026-10-20). Os prompts do `opencode.jsonc` foram calibrados no Qwen3.8 27B e diziam ao modelo
@@ -1631,13 +1637,13 @@ controla pelo tamanho da narração (`AGENTS.md`, "Estilo").
 - **OpenCode:** `limit.input 61440` no 27B, `buffer 20480` (nome canônico; vence o alias legado
   `reserved 6144`, gatilho em 40.960), `preserve_recent_tokens 6000`, `prune true`, `headerTimeout` de 30 min no `llamacpp` e
   desligado no `compactor`; `small_model` no Haiku 5.5; política de compactação no plugin:
-  Qwen3.8 → 9B local, Opus 5.5 → Haiku 5.5, Terra → Luna `low` e Sol `medium` → Luna `low`.
+  Qwen3.8 → 9B local, Opus 5.6 → Haiku 5.5, Terra → Luna `low` e Sol `medium` → Luna `low`.
 - **Métricas de assinatura:** `@slkiser/opencode-quota` 6.3.0 com as janelas de 5 horas e
   semanal, porcentagem consumida, contagem regressiva até o reset e tokens da árvore da
   sessão; em modelos locais ficam apenas as métricas que não dependem do provider pago.
 - **Ollama:** nenhum modelo e, desde 2026-11-18, nenhum binário em uso pelo compactador.
 
-**Para sessão Claude Opus 5.5:** compactação no Claude Haiku 5.5 (o Haiku 4.5 media ~22 s). **Para sessão
+**Para sessão Claude Opus 5.6:** compactação no Claude Haiku 5.5 (o Haiku 4.5 media ~22 s). **Para sessão
 GPT-6.1 Terra:** compactação no GPT-6 Luna, variante `low`. **Para o lançamento
 `oc-codex-work`:** sessão no GPT-6.2 Sol, variante `medium`; compactação no GPT-6 Luna,
 variante `low`.
@@ -1971,12 +1977,13 @@ Os fontes ficam em `~/.config/opencode/docs/guias-configuracao-local/`. Para atu
 cópias de consulta depois de alterar os guias, execute na raiz de `~/.config/opencode`:
 
 ```bash
-bash bin/gerar-pdf-guias.sh
-cp opencode.jsonc "$HOME/Downloads/files/opencode/config/opencode.jsonc"
-cp llama-launcher.sh "$HOME/Downloads/files/opencode/config/llama-launcher.sh"
+bash bin/gerar-pdf-guias.sh $(basename -s .md docs/guias-configuracao-local/*.md)
+cp opencode.jsonc llama-launcher.sh "$HOME/Downloads/files/opencode/config/"
+cp agents/*.md "$HOME/Downloads/files/opencode/agents/"
 ```
 
-O script usa Pandoc e Google Chrome headless e atualiza os dois guias em
+O script usa Pandoc e Google Chrome headless e, com os nomes acima, atualiza todos os guias (sem
+argumento, só os dois principais) em
 `~/Downloads/files/opencode/md/` e `~/Downloads/files/opencode/pdf/`. A cópia de
 `opencode.jsonc` fica em `config/` nesse destino, junto com a do `llama-launcher.sh` (os args
 dos dois `llama-server`), e as duas representam os arquivos no momento da exportação. Elas não incluem os plugins, os arquivos de autenticação nem os overrides de

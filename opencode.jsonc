@@ -1012,10 +1012,10 @@
     "claude-agent": {
       "models": {
         "opus": {
-          "name": "Claude Opus 5.5 ({env:OPENCODE_PERFIL_CLAUDE})"
+          "name": "Claude Opus 5.6 ({env:OPENCODE_PERFIL_CLAUDE})"
         },
         "sonnet": {
-          "name": "Claude Sonnet 5.5 ({env:OPENCODE_PERFIL_CLAUDE})"
+          "name": "Claude Sonnet 5.6 ({env:OPENCODE_PERFIL_CLAUDE})"
         },
         "haiku": {
           "name": "Claude Haiku 5.5 ({env:OPENCODE_PERFIL_CLAUDE})"
