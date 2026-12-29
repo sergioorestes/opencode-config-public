@@ -238,8 +238,10 @@
     "slack_*send*": "ask",
     "slack_*schedule*": "ask",
     "slack_*upload*": "ask",
-    // WhatsApp só no agente `whatsapp` (sem shell), que religa as tools
-    "whatsapp_*": "deny"
+    // WhatsApp: padrão Slack — leitura livre, envio/mídia/áudio pedem confirmação
+    "whatsapp_*send*": "ask",
+    "whatsapp_download_media": "ask",
+    "whatsapp_transcribe_audio": "ask"
   },
   "mcp": {
     // Visual Paradigm (plugin NetscapeNav 0.4.2): só responde com o VP aberto; 26 tools — ligar sob demanda (2026-12-09)
@@ -1188,7 +1190,8 @@
           "id": "qwen3.8-27b",
           "name": "Qwen3.8 27B (llama.cpp :8009, ctx 64k)",
           "options": {
-            "parallel_tool_calls": false
+            "parallel_tool_calls": false,
+            "reasoningEffort": "low"
           },
           "tool_call": true,
           "reasoning": false,
