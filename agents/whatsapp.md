@@ -10,8 +10,8 @@ permission:
   "whatsapp_search_messages": allow
   "whatsapp_get_chat_messages": allow
   "whatsapp_get_message_context": allow
-  "whatsapp_download_media": allow
-  "whatsapp_transcribe_audio": allow
+  "whatsapp_download_media": ask
+  "whatsapp_transcribe_audio": ask
   "whatsapp_send_text_message": ask
   "whatsapp_send_media_message": ask
 ---

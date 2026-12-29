@@ -44,10 +44,23 @@ Terminal e `opencode serve --service` abertos antes da mudança não tinham a va
 `needs_auth` e HTTP 401. Com o arquivo, as sessões abertas reconectaram sozinhas. `opencode mcp auth whatsapp`
 não se aplica: o servidor usa token fixo, sem OAuth.
 
-## Agente `whatsapp` e permissões
+## Permissões globais (padrão Slack)
 
-As tools ficam só no agente `agents/whatsapp.md`. O `opencode.jsonc` nega `"whatsapp_*"` para todos os agentes, e
-o arquivo do agente nega tudo e religa 13 das 41 tools, porque vale a última regra que casa:
+As tools do WhatsApp seguem o mesmo padrão do Slack: leitura livre, escrita pede confirmação. No `opencode.jsonc`:
+
+```jsonc
+// WhatsApp: padrão Slack — leitura livre, envio/mídia/áudio pedem confirmação
+"whatsapp_*send*": "ask",
+"whatsapp_download_media": "ask",
+"whatsapp_transcribe_audio": "ask"
+```
+
+As demais tools (listagem, busca, leitura de mensagens) caem no `"*": "allow"` global — qualquer sessão com o MCP
+habilitado pode ler conversas.
+
+## Agente `whatsapp`
+
+O agente `agents/whatsapp.md` mantém sandbox própria e replica o padrão:
 
 ```yaml
 "*": deny
@@ -55,8 +68,8 @@ o arquivo do agente nega tudo e religa 13 das 41 tools, porque vale a última re
 "whatsapp_search_messages": allow
 "whatsapp_get_chat_messages": allow
 "whatsapp_get_message_context": allow
-"whatsapp_download_media": allow
-"whatsapp_transcribe_audio": allow
+"whatsapp_download_media": ask
+"whatsapp_transcribe_audio": ask
 "whatsapp_send_text_message": ask
 "whatsapp_send_media_message": ask
 ```
@@ -66,7 +79,7 @@ nenhuma tool. O `whatsapp-mcp.service` é independente: segue no ar e recebendo 
 
 - **Sem shell, arquivos ou web.** Mensagem recebida é texto de terceiros e pode trazer instrução maliciosa. Quem a
   lê não consegue ler o token nem rodar comando, e só manda algo para fora por envio confirmado. O `execute` do Code Mode também é negado,
-  porque oferece `fetch`; sem ele, as 13 tools chegam diretas, com o schema em todo turno.
+  porque oferece `fetch`; sem ele, as tools chegam diretas, com o schema em todo turno.
 - **`mode: primary`.** Outro agente, com shell, não consegue delegar a ele.
 - **27B local.** As mensagens não saem da máquina. Um alias pago (`oc-claude-*`) ou a troca de modelo na TUI manda o
   que for lido para a nuvem. O título da sessão usa o `small_model` (Haiku) em qualquer caso.
