@@ -838,7 +838,7 @@
     // dois arquivos ficam no histórico do git. O binário continua sendo o do Ollama, porque
     // o `/opt/llama.cpp` local não abre o GGUF do Qwen3.5.
     "build": {
-      "model": "llamacpp/qwen3.8-27b",
+      "model": "llamacpp/qwen3.8-27b-exec",
       "temperature": 0.7,
       "top_p": 0.8,
       "tools": {
@@ -870,7 +870,7 @@
     },
     "dotnet": {
       "mode": "primary",
-      "model": "llamacpp/qwen3.8-27b",
+      "model": "llamacpp/qwen3.8-27b-think",
       "temperature": 0.7,
       "top_p": 0.8,
       "tools": {
@@ -899,7 +899,7 @@
     },
     "python": {
       "mode": "primary",
-      "model": "llamacpp/qwen3.8-27b",
+      "model": "llamacpp/qwen3.8-27b-think",
       "temperature": 0.7,
       "top_p": 0.8,
       "tools": {
@@ -928,7 +928,7 @@
     },
     "typescript": {
       "mode": "primary",
-      "model": "llamacpp/qwen3.8-27b",
+      "model": "llamacpp/qwen3.8-27b-think",
       "temperature": 0.7,
       "top_p": 0.8,
       "tools": {
@@ -959,7 +959,7 @@
     // `ollama/qwen3-coder30-cpu` (18 GB em CPU, esgotava o swap ao lado do 27B), junto dos
     // subagentes próprios `geral` e `editor`; os três saíram nessa data, sem uso desde 14/09.
     "general": {
-      "model": "llamacpp/qwen3.8-27b",
+      "model": "llamacpp/qwen3.8-27b-exec",
       "temperature": 0.7,
       "top_p": 0.8,
       "tools": {
@@ -972,7 +972,7 @@
       }
     },
     "explore": {
-      "model": "llamacpp/qwen3.8-27b",
+      "model": "llamacpp/qwen3.8-27b-exec",
       "temperature": 0.7,
       "top_p": 0.8,
       "tools": {
@@ -1186,9 +1186,16 @@
         "headerTimeout": 1800000
       },
       "models": {
-        "qwen3.8-27b": {
+        // SPLIT think/exec (2026-12-29). Dois perfis em cima do MESMO llama-server (`id`
+        // idêntico, alias `qwen3.8-27b` no servidor): -think liga `<think>` no template com
+        // `reasoning_effort: low`, -exec desliga. Agentes de análise e escrita de código
+        // (dotnet, python, typescript) ficam no -think; agentes de execução, busca e
+        // subagentes (build, general, explore) ficam no -exec, onde thinking só queima tokens
+        // sem retorno. Valor do thinking medido ainda não em pedido real — a LoRA fundida em
+        // 22/11 foi tunada só non-thinking (ver bloco do launcher em :847).
+        "qwen3.8-27b-think": {
           "id": "qwen3.8-27b",
-          "name": "Qwen3.8 27B (llama.cpp :8009, ctx 64k)",
+          "name": "Qwen3.8 27B thinking (llama.cpp :8009, ctx 64k)",
           "options": {
             "parallel_tool_calls": false,
             "chat_template_kwargs": { "enable_thinking": true, "reasoning_effort": "low" }
@@ -1222,6 +1229,31 @@
           //
           // MEXEU NO `tool_output.max_bytes`? REFAÇA ESTA SOMA — se ele voltar a 10.000, o
           // pior caso sobe para 2.870 e este `input` tem de descer para 60.292 ou menos.
+          "limit": {
+            "input": 61440,
+            "context": 65536,
+            "output": 8192
+          },
+          "modalities": {
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ]
+          }
+        },
+        "qwen3.8-27b-exec": {
+          "id": "qwen3.8-27b",
+          "name": "Qwen3.8 27B exec (llama.cpp :8009, ctx 64k)",
+          "options": {
+            "parallel_tool_calls": false,
+            "chat_template_kwargs": { "enable_thinking": false }
+          },
+          "tool_call": true,
+          "reasoning": false,
+          "attachment": false,
+          "temperature": true,
           "limit": {
             "input": 61440,
             "context": 65536,

@@ -863,7 +863,7 @@ for agente, (alvo, comandos) in vias.items():
             template = cfg.get("command", {}).get(comando, {}).get("template", "")
             if not template or any(p in template for p in premissas_do_qwen):
                 print(agente, modelo, comando); raise SystemExit(1)
-    for modelo_local in ("llamacpp/qwen3.8-27b", "compactor/qwen35-9b-q4km"):
+    for modelo_local in ("llamacpp/qwen3.8-27b-think", "llamacpp/qwen3.8-27b-exec", "compactor/qwen35-9b-q4km"):
         local = traduz(modelo_local, agente)
         if "prompt" in local["agent"][agente] or "command" in local:
             print(agente, modelo_local); raise SystemExit(1)
@@ -1216,7 +1216,9 @@ def literal(nome):
 # modelo do `plan`. Sem o par próprio o
 # `_AGENTES_DO_PLAN` ficaria fora da checagem, que é o mesmo buraco mudo que este bloco existe
 # para fechar. Lista vazia é resultado legítimo: ela afirma que nenhum agente usa aquele modelo.
-pares = [("_AGENTES_DO_LOCAL", "_MODELO_LOCAL"), ("_AGENTES_DO_ALIAS", "_MODELO_DO_ALIAS"),
+pares = [("_AGENTES_DO_LOCAL_THINK", "_MODELO_LOCAL_THINK"),
+         ("_AGENTES_DO_LOCAL_EXEC", "_MODELO_LOCAL_EXEC"),
+         ("_AGENTES_DO_ALIAS", "_MODELO_DO_ALIAS"),
          ("_AGENTES_DO_PLAN", "_MODELO_DO_PLAN")]
 for nome_lista, nome_modelo in pares:
     lista, modelo = literal(nome_lista), literal(nome_modelo)

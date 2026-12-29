@@ -668,8 +668,10 @@ fi
 # na lista, ou em que um agente listado deixar de ter o modelo que a lista promete. Sem essa
 # guarda o esquecimento não dá erro nenhum — dá a compactação de 4 min de volta, calada, que
 # é o mesmo modo de falha mudo que criou o bloco (5b). Aviso não é mecanismo.
-_MODELO_LOCAL="llamacpp/qwen3.8-27b"
-_AGENTES_DO_LOCAL="build dotnet python typescript general explore"
+_MODELO_LOCAL_THINK="llamacpp/qwen3.8-27b-think"
+_AGENTES_DO_LOCAL_THINK="dotnet python typescript"
+_MODELO_LOCAL_EXEC="llamacpp/qwen3.8-27b-exec"
+_AGENTES_DO_LOCAL_EXEC="build general explore"
 # `compaction` SAIU em 2026-09-09, no mesmo dia em que entrou: o `agent.compaction.model` do
 # config desceu de `anthropic/claude-sonnet-5` para `anthropic/claude-haiku-4-5`, e a guarda do
 # bloco (5f) do `conferir-config.sh` confere nos DOIS sentidos — todo nome listado aqui tem de
@@ -724,17 +726,17 @@ if [ -n "$_MODELO_PEDIDO" ]; then
   # `-m` explícito manda, na mesma direção do bloco acima. É o caso que o operador nomeou:
   # `opencode --work -m llamacpp/qwen3.8-27b`.
   case "$_MODELO_PEDIDO" in
-    "$_MODELO_LOCAL") _COMPACTA_NO_HAIKU=1; _COMPACTA_NO_9B=1 ;;
+    "$_MODELO_LOCAL_THINK"|"$_MODELO_LOCAL_EXEC") _COMPACTA_NO_HAIKU=1; _COMPACTA_NO_9B=1 ;;
     "$_MODELO_DO_ALIAS"|"$_MODELO_DO_PLAN") _COMPACTA_NO_HAIKU=1 ;;
     "$_MODELO_DO_ALIAS_GPT"|openai/gpt-6.2-sol|openai/gpt-6-luna|openai/gpt-6.1-terra) _COMPACTA_NA_LUNA=1 ;;
   esac
 elif [ "$_explicito" -eq 0 ]; then
   # Sem `-m` e sem a pré-seleção do alias, quem manda é o `model` do agente primário.
   # Vazio = `build`, o padrão do `opencode` puro.
-  case " $_AGENTES_DO_LOCAL $_AGENTES_DO_ALIAS $_AGENTES_DO_PLAN " in
+  case " $_AGENTES_DO_LOCAL_THINK $_AGENTES_DO_LOCAL_EXEC $_AGENTES_DO_ALIAS $_AGENTES_DO_PLAN " in
     *" ${_AGENTE_PEDIDO:-build} "*) _COMPACTA_NO_HAIKU=1 ;;
   esac
-  case " $_AGENTES_DO_LOCAL " in
+  case " $_AGENTES_DO_LOCAL_THINK $_AGENTES_DO_LOCAL_EXEC " in
     *" ${_AGENTE_PEDIDO:-build} "*) _COMPACTA_NO_9B=1 ;;
   esac
 fi

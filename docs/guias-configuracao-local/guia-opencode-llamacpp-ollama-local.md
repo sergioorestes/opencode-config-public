@@ -1092,11 +1092,18 @@ restrição, somada às duas abaixo, que tornou o arranjo insustentável.
     "options": { "baseURL": "http://localhost:8009/v1", "apiKey": "llamacpp",
                  "headerTimeout": 1800000 },
     "models": {
-      "qwen3.8-27b": {
+      "qwen3.8-27b-think": {
         "id": "qwen3.8-27b",
         "options": { "parallel_tool_calls": false,
                      "chat_template_kwargs": { "enable_thinking": true, "reasoning_effort": "low" } },
         "tool_call": true, "reasoning": true,
+        "limit": { "input": 61440, "context": 65536, "output": 8192 }
+      },
+      "qwen3.8-27b-exec": {
+        "id": "qwen3.8-27b",
+        "options": { "parallel_tool_calls": false,
+                     "chat_template_kwargs": { "enable_thinking": false } },
+        "tool_call": true, "reasoning": false,
         "limit": { "input": 61440, "context": 65536, "output": 8192 }
       }
     }
@@ -1141,10 +1148,16 @@ São **estes dois** os providers locais — o `"ollama"` que existia aqui foi re
 
 | Agente | Modelo |
 |---|---|
-| `build` (padrão do `opencode` puro), `dotnet`, `python`, `typescript` | `llamacpp/qwen3.8-27b` |
-| `general`, `explore` (subagentes) | `llamacpp/qwen3.8-27b` |
+| `dotnet`, `python`, `typescript` (primárias de código, análise pesada) | `llamacpp/qwen3.8-27b-think` |
+| `build` (padrão do `opencode` puro), `general`, `explore` (subagentes) | `llamacpp/qwen3.8-27b-exec` |
 | `plan` | `claude-agent/sonnet` (Sonnet 5.6) |
 | `model` (topo do config) | `claude-agent/sonnet` (Sonnet 5.6) |
+
+O split think/exec (2026-12-29) é dois perfis OpenCode em cima do MESMO `llama-server` (alias
+`qwen3.8-27b` em :8009) — só muda o `chat_template_kwargs`. Thinking liga só nas primárias
+que fazem análise e escrita de código (os "afinados" do `plugin/llama-launcher.ts`); os
+loops de execução e busca ficam no `-exec` (`enable_thinking: false`), onde o `<think>`
+só queima token.
 | `small_model` | `claude-agent/haiku` (Haiku 5.5) |
 
 Os seis agentes do 27B (`build`, `dotnet`, `python`, `typescript`, `general` e `explore`) rodam
