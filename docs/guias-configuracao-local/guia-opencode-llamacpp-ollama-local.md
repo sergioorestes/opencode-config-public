@@ -1,5 +1,12 @@
 # OpenCode + llama.cpp + Ollama nesta máquina: guia de configuração local
 
+> **Atualização de 2026-12-29: MCP do WhatsApp conectado por padrão.** A entrada `mcp.whatsapp` aponta
+> para um servidor local em `http://127.0.0.1:47821/mcp`. Das 41 tools, 13 são expostas: leitura
+> liberada, envio em `ask` e o resto em `deny`. O token vem de `{file:}`, porque `{env:}` falhou com
+> 401 nas sessões já abertas (armadilha 17). Detalhes no [guia do MCP do WhatsApp](guia-whatsapp-mcp-local.md).
+> O OpenCode em uso é o 2.7.0. Em 26/12 as `description` de `dotnet`, `python` e `typescript`
+> passaram a listar o domínio completo de cada um, com os sites oficiais.
+
 > **Atualização de 2026-12-24: Claude Opus 5.6 e Sonnet 5.6.** Os aliases `claude-agent/opus` e
 > `claude-agent/sonnet` passaram a resolver para `claude-opus-5-6` e `claude-sonnet-5-6` com o
 > `claude` 2.1.358; no `opencode.jsonc` só mudaram os rótulos do `/model`. O Haiku continua no 5.5.
@@ -1968,6 +1975,12 @@ thrashing (VmSwap 12,4 GB) quando o problema era a bancada.
     `is_running`. Editar o `llama-launcher.sh` não muda o daemon que já está no ar: com
     `args_stale: true` no `/health`, rode `systemctl --user restart llama-launcher.service`. O
     modelo carregado não cai, porque a unit usa `KillMode=process`.
+
+17. **Variável de ambiente nova não chega a sessão já aberta.** `{env:VAR}` no `opencode.jsonc` é lida
+    do ambiente do processo do OpenCode. Exportar a variável no `.bashrc` não alcança terminal aberto
+    antes nem o `opencode serve --service`: o MCP falha com `needs_auth` e HTTP 401. Para segredo
+    local, use `{file:caminho}`; o OpenCode recarrega o config e reconecta sozinho. Para conferir, use
+    `grep -a 'server=<nome>'` no `opencode.log`: sem `-a` o `grep` para num trecho binário do log.
 
 ---
 

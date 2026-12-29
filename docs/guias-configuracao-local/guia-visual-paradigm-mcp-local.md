@@ -34,5 +34,6 @@ caminho que o cliente pedir.
 
 O plugin leva ~2 min para subir depois de abrir o Visual Paradigm; o `~/.config/VisualParadigm/vp.log`
 registra `MCP server listening on http://127.0.0.1:8931/mcp (26 tools)`.
-`initialize` respondido como `visual-paradigm` 0.4.2; `claude mcp list` mostra ✔ Connected e
-`opencode mcp list` mostra `vp disabled`.
+`initialize` respondido como `visual-paradigm` 0.4.2; `claude mcp list` mostra ✔ Connected.
+No OpenCode, confira pelo sidebar da sessão ou por `grep -a 'server=vp'` no `opencode.log`: no 2.7.0 o
+`opencode mcp list` responde "No MCP servers configured" mesmo com servidores conectados.

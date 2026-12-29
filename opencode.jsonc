@@ -237,7 +237,17 @@
     },
     "slack_*send*": "ask",
     "slack_*schedule*": "ask",
-    "slack_*upload*": "ask"
+    "slack_*upload*": "ask",
+    // WhatsApp: nega tudo, libera leitura, envio só com confirmação
+    "whatsapp_*": "deny",
+    "whatsapp_list_*": "allow",
+    "whatsapp_search_messages": "allow",
+    "whatsapp_get_chat_messages": "allow",
+    "whatsapp_get_message_context": "allow",
+    "whatsapp_download_media": "allow",
+    "whatsapp_transcribe_audio": "allow",
+    "whatsapp_send_text_message": "ask",
+    "whatsapp_send_media_message": "ask"
   },
   "mcp": {
     // Visual Paradigm (plugin NetscapeNav 0.4.2): só responde com o VP aberto; 26 tools — ligar sob demanda (2026-12-09)
@@ -365,6 +375,14 @@
       "type": "local",
       "command": ["npx", "-y", "@upstash/context7-mcp@4.0.6"],
       "enabled": false
+    },
+    // WhatsApp local (whatsapp-mcp.service)
+    "whatsapp": {
+      "type": "remote",
+      "url": "http://127.0.0.1:47821/mcp",
+      "oauth": false,
+      "headers": { "Authorization": "Bearer {file:~/.whatsapp-mcp/token}" },
+      "enabled": true
     },
     // MCP oficial do Slack (2026-11-09). Sem registro dinâmico de cliente: exige app próprio do
     // Slack, interno ou publicado no diretório (app "unlisted" é proibido), com `clientId` e

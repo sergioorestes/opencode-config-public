@@ -7,10 +7,11 @@ Redirect URL fixa: `http://127.0.0.1:19876/mcp/oauth/callback`. Sem `redirectUri
 
 ## Estado desde 2026-11-16
 
-**Conectado por padrão** (`"enabled": true`): o servidor sobe em toda sessão, sem `/mcps`, e o schema das tools entra em todo turno.
+**Conectado por padrão** (`"enabled": true`): o servidor sobe em toda sessão, sem `/mcps`. No OpenCode 2.x as tools
+de MCP ficam no catálogo do Code Mode (tool `execute`).
 
 **Leitura e escrita.** Aos escopos de leitura somaram-se `chat:write` (mensagem) e `files:write` (arquivo).
-Depois da reautenticação, a conexão passou de 14 para 19 tools (log de 2026-11-16 22:05).
+Depois da reautenticação, a conexão passou de 14 para 19 tools (log de 2026-11-16 22:05); em 2026-12-29 são 20.
 
 **Envio com confirmação.** A permissão geral é `"*": "allow"`; para o agente não postar sozinho, `permission` põe as tools de envio em `ask`:
 
@@ -34,7 +35,7 @@ O token emitido não traz refresh token (`hasRefreshToken=false`): se expirar ou
 ## Verificação
 
 ```bash
-grep 'server=slack' ~/.local/share/opencode/log/opencode.log | tail
-# esperado: "mcp connected" server=slack tools=19
+grep -a 'server=slack' ~/.local/share/opencode/log/opencode.log | tail
+# esperado: "mcp connected" server=slack tools=20
 bash ~/.config/opencode/bin/conferir-config.sh
 ```
