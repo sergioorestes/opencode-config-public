@@ -1321,7 +1321,8 @@ configured" até para o `cbm` e não serve de prova; confira no sidebar da sess�
 | Lançamento | Modelo | Compactação |
 |---|---|---|
 | `opencode` puro | Qwen3.8 27B local | **Qwen3.5 9B local (`:8010`)** |
-| `oc-qwen-local` (alias + `llamacpp/qwen3.8-27b`) | Qwen3.8 27B local | Qwen3.5 9B local (`bin/opencode:860-862`) |
+| `oc-qwen-think` (alias + `llamacpp/qwen3.8-27b-think`) | Qwen3.8 27B local (thinking on) | Qwen3.5 9B local (`bin/opencode:860-862`) |
+| `oc-qwen-exec` (alias + `llamacpp/qwen3.8-27b-exec`) | Qwen3.8 27B local (thinking off) | Qwen3.5 9B local (`bin/opencode:860-862`) |
 | `oc-claude-work` / `oc-claude-personal` | Claude Opus 5.6 | Claude Haiku 5.5 |
 | alias + `--agent plan` | Claude Sonnet 5.6 | Claude Haiku 5.5 |
 | `oc-codex-work` | GPT-6.2 Sol (`variant: medium`) | GPT-6 Luna (`variant: low`) |
@@ -1329,9 +1330,11 @@ configured" até para o `cbm` e não serve de prova; confira no sidebar da sess�
 Os aliases do **OpenCode** são de shell, definidos no bloco iniciado em `~/.bashrc:235`, e
 todos entram pelo mesmo wrapper:
 `oc-claude-work` é `opencode --work`, `oc-claude-personal` é `opencode --personal`,
-`oc-codex-work` é `opencode --work --model openai/gpt-6.2-sol#medium`. Há ainda
-`oc-qwen-local` (`--work --model llamacpp/qwen3.8-27b`), que é o 27B com credencial de
-trabalho carregada, `opencode-gpt` (`--gpt`) e, mais abaixo no mesmo arquivo
+`oc-codex-work` é `opencode --work --model openai/gpt-6.2-sol#medium`. Há ainda o par do
+27B local (2026-12-29, split think/exec): `oc-qwen-think` (`--work --model
+llamacpp/qwen3.8-27b-think`) para raciocínio e `oc-qwen-exec` (`--work --model
+llamacpp/qwen3.8-27b-exec`) para execução — mesma credencial de trabalho carregada, só muda
+o `chat_template_kwargs`. Também `opencode-gpt` (`--gpt`) e, mais abaixo no mesmo arquivo
 (`~/.bashrc:272`), `opencode-codex` (`--model openai/gpt-6.1-terra`, sem perfil).
 
 O alias `codex-work`, em `~/.bashrc:156`, pertence a outra superfície: chama diretamente
