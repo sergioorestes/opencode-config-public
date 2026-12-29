@@ -1148,7 +1148,7 @@ São **estes dois** os providers locais — o `"ollama"` que existia aqui foi re
 
 | Agente | Modelo |
 |---|---|
-| `dotnet`, `python`, `typescript` (primárias de código, análise pesada) | `llamacpp/qwen3.8-27b-think` |
+| `dotnet`, `python`, `typescript` (primárias de código, análise pesada), `pentest` | `llamacpp/qwen3.8-27b-think` |
 | `build` (padrão do `opencode` puro), `general`, `explore` (subagentes) | `llamacpp/qwen3.8-27b-exec` |
 | `plan` | `claude-agent/sonnet` (Sonnet 5.6) |
 | `model` (topo do config) | `claude-agent/sonnet` (Sonnet 5.6) |

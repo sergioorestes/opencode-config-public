@@ -669,7 +669,7 @@ fi
 # guarda o esquecimento não dá erro nenhum — dá a compactação de 4 min de volta, calada, que
 # é o mesmo modo de falha mudo que criou o bloco (5b). Aviso não é mecanismo.
 _MODELO_LOCAL_THINK="llamacpp/qwen3.8-27b-think"
-_AGENTES_DO_LOCAL_THINK="dotnet python typescript"
+_AGENTES_DO_LOCAL_THINK="dotnet python typescript pentest"
 _MODELO_LOCAL_EXEC="llamacpp/qwen3.8-27b-exec"
 _AGENTES_DO_LOCAL_EXEC="build general explore"
 # `compaction` SAIU em 2026-09-09, no mesmo dia em que entrou: o `agent.compaction.model` do

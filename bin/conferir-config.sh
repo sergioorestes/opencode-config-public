@@ -1202,10 +1202,26 @@ if [ -r "$wrapper" ] && [ -n "${RESOLVIDA_DO_REPO:-}" ]; then
   # `python3 -c` justamente por isso; aqui o heredoc fica (o programa tem aspas simples) e o
   # dado entra por variável de ambiente.
   divergencia="$(RESOLVIDA="$RESOLVIDA_DO_REPO" python3 - "$wrapper" <<'PY'
-import json, os, re, sys
+import json, os, pathlib, re, sys
 
 alvo = open(sys.argv[1], encoding="utf-8").read()
 config = json.loads(os.environ["RESOLVIDA"])
+
+# Agentes de `agents/*.md` com `mode: primary|all` e `model: …` não surfaceiam em
+# `GET /api/config` (medido em 2026-12-29 com `pentest`; os `codebase-memory*` surfaceiam
+# porque são `mode: subagent` sem `model`). Como são declarados em disco com model fixo,
+# o par daqui lê o frontmatter deles e trata como se estivessem no `agent.` do config.
+AGENTES_DIR = pathlib.Path(sys.argv[1]).resolve().parent.parent / "agents"
+agents_md = {}
+for md in AGENTES_DIR.glob("*.md") if AGENTES_DIR.is_dir() else []:
+    texto = md.read_text(encoding="utf-8")
+    m = re.search(r'^---\s*\n(.*?)\n---', texto, re.S)
+    if not m:
+        continue
+    fm = m.group(1)
+    mdl = re.search(r'^model:\s*(\S+)', fm, re.M)
+    if mdl:
+        agents_md[md.stem] = mdl.group(1)
 
 def literal(nome):
     achado = re.search(r'^%s="([^"]*)"' % nome, alvo, re.M)
@@ -1228,6 +1244,7 @@ for nome_lista, nome_modelo in pares:
     listados = set(lista.split())
     doconfig = {n for n, a in (config.get("agent") or {}).items()
                 if isinstance(a, dict) and a.get("model") == modelo}
+    doconfig |= {n for n, m in agents_md.items() if m == modelo}
     for faltando in sorted(doconfig - listados):
         print("o agente `%s` usa `%s` e não está em %s do bin/opencode — a sessão dele "
               "volta a compactar em si mesma, sem aviso" % (faltando, modelo, nome_lista))

@@ -80,7 +80,7 @@ const AGENTE = "dotnet"
 // ordem entre eles JÁ INVERTEU uma vez. Em 26/08 o `python` era o mais barato dos dois; em
 // 02/09, os três medidos no mesmo repo e com o mesmo prompt, ele é o mais CARO. O que muda
 // não é a prosa do agente — é a superfície de tools e o repo. Quem quiser o número, mede.
-const AGENTES_DO_MODELO = new Set([AGENTE, "python", "typescript"])
+const AGENTES_DO_MODELO = new Set([AGENTE, "python", "typescript", "pentest"])
 const UNIDADE = "llama-launcher.service"
 const LAUNCHER = "http://127.0.0.1:8011"
 const SERVIDOR = "http://127.0.0.1:8009"
