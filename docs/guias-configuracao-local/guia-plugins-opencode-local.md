@@ -1,6 +1,6 @@
 # Plugins do OpenCode nesta máquina: instalação, configuração e ajuste para o 27B e o 9B
 
-> **Atualização de 2026-12-29: MCP do WhatsApp conectado por padrão.** Servidor MCP remoto em loopback
+> **Atualização de 2026-12-29: MCP do WhatsApp, desativado por padrão.** Servidor MCP remoto em loopback
 > (`http://127.0.0.1:47821/mcp`), separado dos plugins deste guia. As tools ficam só no
 > agente `whatsapp`, sem shell e com envio sob confirmação. Consulte o [guia do MCP do WhatsApp](guia-whatsapp-mcp-local.md).
 

@@ -2,7 +2,7 @@
 
 Servidor local [BrOrlandi/whatsapp-mcp-local](https://github.com/BrOrlandi/whatsapp-mcp-local) v1.10.2 (MIT),
 sobre o cliente não oficial [`wacli`](https://github.com/openclaw/wacli) 0.31.0. Entrada `mcp.whatsapp` em
-`opencode.jsonc`, conectada por padrão desde 2026-12-29.
+`opencode.jsonc`, **desconectada por padrão**: habilite em /mcps quando for usar o agente `whatsapp`.
 
 Não existe API oficial para conta pessoal: a conta pode ser desconectada ou restringida pelo WhatsApp.
 Evite envio em massa. O computador precisa estar ligado para receber mensagens.
@@ -35,7 +35,7 @@ Nada disso entra no git.
   "url": "http://127.0.0.1:47821/mcp",
   "oauth": false,
   "headers": { "Authorization": "Bearer {file:~/.whatsapp-mcp/token}" },
-  "enabled": true
+  "enabled": false
 }
 ```
 
@@ -61,10 +61,11 @@ o arquivo do agente nega tudo e religa 13 das 41 tools, porque vale a última re
 "whatsapp_send_media_message": ask
 ```
 
-Uso: `opencode --agent whatsapp`, ou Tab na sessão.
+Uso: `opencode --agent whatsapp`, ou Tab na sessão, e habilite o servidor em /mcps. Sem isso o agente abre sem
+nenhuma tool. O `whatsapp-mcp.service` é independente: segue no ar e recebendo mensagens com o MCP desligado.
 
 - **Sem shell, arquivos ou web.** Mensagem recebida é texto de terceiros e pode trazer instrução maliciosa. Quem a
-  lê não consegue ler o token, rodar comando nem mandar dados para fora. O `execute` do Code Mode também é negado,
+  lê não consegue ler o token nem rodar comando, e só manda algo para fora por envio confirmado. O `execute` do Code Mode também é negado,
   porque oferece `fetch`; sem ele, as 13 tools chegam diretas, com o schema em todo turno.
 - **`mode: primary`.** Outro agente, com shell, não consegue delegar a ele.
 - **27B local.** As mensagens não saem da máquina. Um alias pago (`oc-claude-*`) ou a troca de modelo na TUI manda o
@@ -79,7 +80,7 @@ nome e a última mensagem das conversas recentes. Confira destinatário e texto 
 ```bash
 whatsapp-mcp status
 grep -a 'server=whatsapp' ~/.local/share/opencode/log/opencode.log | tail
-# esperado: "mcp connected" server=whatsapp tools=41
+# depois de habilitar em /mcps: "mcp connected" server=whatsapp tools=41
 ```
 
 O log conta as tools do servidor (41), não as do agente (13). O `-a` é necessário: o log tem trecho binário e,
@@ -88,7 +89,8 @@ servidores conectados.
 
 Validado em 2026-12-29 com o OpenCode 2.7.0: 401 sem token e 200 com token; nas regras resolvidas
 (`opencode api GET /api/agent`) só o agente `whatsapp` recebe as tools, e nele shell, leitura, edição, `execute` e web
-ficam em `deny`; no `build`, a busca do catálogo por `whatsapp` volta vazia.
+ficam em `deny`; no `build`, a busca do catálogo por `whatsapp` volta vazia. O envio sem confirmação é recusado antes de
+chegar ao servidor. Ao iniciar, `GET /api/mcp` mostra `whatsapp` como `disabled`; conectar e desconectar sob demanda funciona.
 
 ## Atualizar e remover
 

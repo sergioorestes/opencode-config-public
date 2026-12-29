@@ -368,13 +368,13 @@
       "command": ["npx", "-y", "@upstash/context7-mcp@4.0.6"],
       "enabled": false
     },
-    // WhatsApp local (whatsapp-mcp.service)
+    // WhatsApp local (whatsapp-mcp.service); ligar sob demanda em /mcps
     "whatsapp": {
       "type": "remote",
       "url": "http://127.0.0.1:47821/mcp",
       "oauth": false,
       "headers": { "Authorization": "Bearer {file:~/.whatsapp-mcp/token}" },
-      "enabled": true
+      "enabled": false
     },
     // MCP oficial do Slack (2026-11-09). Sem registro dinâmico de cliente: exige app próprio do
     // Slack, interno ou publicado no diretório (app "unlisted" é proibido), com `clientId` e
