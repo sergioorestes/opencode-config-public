@@ -44,29 +44,35 @@ Terminal e `opencode serve --service` abertos antes da mudança não tinham a va
 `needs_auth` e HTTP 401. Com o arquivo, as sessões abertas reconectaram sozinhas. `opencode mcp auth whatsapp`
 não se aplica: o servidor usa token fixo, sem OAuth.
 
-## Permissões
+## Agente `whatsapp` e permissões
 
-O servidor tem 41 tools; o OpenCode expõe 13. Tudo é negado e só o necessário volta, porque vale a última
-regra que casa:
+As tools ficam só no agente `agents/whatsapp.md`. O `opencode.jsonc` nega `"whatsapp_*"` para todos os agentes, e
+o arquivo do agente nega tudo e religa 13 das 41 tools, porque vale a última regra que casa:
 
-```jsonc
-"whatsapp_*": "deny",
-"whatsapp_list_*": "allow",
-"whatsapp_search_messages": "allow",
-"whatsapp_get_chat_messages": "allow",
-"whatsapp_get_message_context": "allow",
-"whatsapp_download_media": "allow",
-"whatsapp_transcribe_audio": "allow",
-"whatsapp_send_text_message": "ask",
-"whatsapp_send_media_message": "ask"
+```yaml
+"*": deny
+"whatsapp_list_*": allow
+"whatsapp_search_messages": allow
+"whatsapp_get_chat_messages": allow
+"whatsapp_get_message_context": allow
+"whatsapp_download_media": allow
+"whatsapp_transcribe_audio": allow
+"whatsapp_send_text_message": ask
+"whatsapp_send_media_message": ask
 ```
 
-Apagar mensagem, administrar grupo e marcar como lida ficam bloqueados. Tool nova do servidor nasce negada.
+Uso: `opencode --agent whatsapp`, ou Tab na sessão.
 
-**O filtro não é isolamento.** Ele vale para as tools do MCP. Um agente com `bash` liberado consegue ler o
-token e chamar o servidor pelo terminal, sem passar pelo `ask`. Mensagem recebida é texto de terceiros e pode
-trazer instrução maliciosa: confira destinatário e texto antes de aprovar um envio. Para uso frequente, prefira
-um agente sem `bash`.
+- **Sem shell, arquivos ou web.** Mensagem recebida é texto de terceiros e pode trazer instrução maliciosa. Quem a
+  lê não consegue ler o token, rodar comando nem mandar dados para fora. O `execute` do Code Mode também é negado,
+  porque oferece `fetch`; sem ele, as 13 tools chegam diretas, com o schema em todo turno.
+- **`mode: primary`.** Outro agente, com shell, não consegue delegar a ele.
+- **27B local.** As mensagens não saem da máquina. Um alias pago (`oc-claude-*`) ou a troca de modelo na TUI manda o
+  que for lido para a nuvem. O título da sessão usa o `small_model` (Haiku) em qualquer caso.
+- Apagar mensagem, administrar grupo e marcar como lida ficam bloqueados. Tool nova do servidor nasce negada.
+
+**O que isso não cobre.** Um agente com shell ainda alcança o token e o `/api/chats`, que responde sem token com o
+nome e a última mensagem das conversas recentes. Confira destinatário e texto antes de aprovar um envio.
 
 ## Verificação
 
@@ -76,12 +82,13 @@ grep -a 'server=whatsapp' ~/.local/share/opencode/log/opencode.log | tail
 # esperado: "mcp connected" server=whatsapp tools=41
 ```
 
-O log conta as tools do servidor (41), não as liberadas (13). O `-a` é necessário: o log tem trecho binário e,
+O log conta as tools do servidor (41), não as do agente (13). O `-a` é necessário: o log tem trecho binário e,
 sem ele, o `grep` para no meio. `opencode mcp list` não serve de prova: responde "No MCP servers configured" com
 servidores conectados.
 
-Validado em 2026-12-29 com o OpenCode 2.7.0: 401 sem token e 200 com token; o catálogo do Code Mode lista as 13
-tools; `delete_message` responde `Unknown tool`. O envio com confirmação ainda não foi exercitado.
+Validado em 2026-12-29 com o OpenCode 2.7.0: 401 sem token e 200 com token; nas regras resolvidas
+(`opencode api GET /api/agent`) só o agente `whatsapp` recebe as tools, e nele shell, leitura, edição, `execute` e web
+ficam em `deny`; no `build`, a busca do catálogo por `whatsapp` volta vazia.
 
 ## Atualizar e remover
 

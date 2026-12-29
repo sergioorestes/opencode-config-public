@@ -238,16 +238,8 @@
     "slack_*send*": "ask",
     "slack_*schedule*": "ask",
     "slack_*upload*": "ask",
-    // WhatsApp: nega tudo, libera leitura, envio só com confirmação
-    "whatsapp_*": "deny",
-    "whatsapp_list_*": "allow",
-    "whatsapp_search_messages": "allow",
-    "whatsapp_get_chat_messages": "allow",
-    "whatsapp_get_message_context": "allow",
-    "whatsapp_download_media": "allow",
-    "whatsapp_transcribe_audio": "allow",
-    "whatsapp_send_text_message": "ask",
-    "whatsapp_send_media_message": "ask"
+    // WhatsApp só no agente `whatsapp` (sem shell), que religa as tools
+    "whatsapp_*": "deny"
   },
   "mcp": {
     // Visual Paradigm (plugin NetscapeNav 0.4.2): só responde com o VP aberto; 26 tools — ligar sob demanda (2026-12-09)

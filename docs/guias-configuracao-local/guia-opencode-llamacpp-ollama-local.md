@@ -1,8 +1,8 @@
 # OpenCode + llama.cpp + Ollama nesta máquina: guia de configuração local
 
 > **Atualização de 2026-12-29: MCP do WhatsApp conectado por padrão.** A entrada `mcp.whatsapp` aponta
-> para um servidor local em `http://127.0.0.1:47821/mcp`. Das 41 tools, 13 são expostas: leitura
-> liberada, envio em `ask` e o resto em `deny`. O token vem de `{file:}`, porque `{env:}` falhou com
+> para um servidor local em `http://127.0.0.1:47821/mcp`. Só o agente `whatsapp`, sem shell,
+> recebe as tools: 13 das 41, com leitura liberada e envio em `ask`. O token vem de `{file:}`, porque `{env:}` falhou com
 > 401 nas sessões já abertas (armadilha 17). Detalhes no [guia do MCP do WhatsApp](guia-whatsapp-mcp-local.md).
 > O OpenCode em uso é o 2.7.0. Em 26/12 as `description` de `dotnet`, `python` e `typescript`
 > passaram a listar o domínio completo de cada um, com os sites oficiais.

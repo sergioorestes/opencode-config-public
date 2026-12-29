@@ -1,8 +1,8 @@
 # Plugins do OpenCode nesta máquina: instalação, configuração e ajuste para o 27B e o 9B
 
 > **Atualização de 2026-12-29: MCP do WhatsApp conectado por padrão.** Servidor MCP remoto em loopback
-> (`http://127.0.0.1:47821/mcp`), separado dos plugins deste guia, com 13 das 41 tools liberadas em
-> `permission` e envio com confirmação. Consulte o [guia do MCP do WhatsApp](guia-whatsapp-mcp-local.md).
+> (`http://127.0.0.1:47821/mcp`), separado dos plugins deste guia. As tools ficam só no
+> agente `whatsapp`, sem shell e com envio sob confirmação. Consulte o [guia do MCP do WhatsApp](guia-whatsapp-mcp-local.md).
 
 > **Atualização de 2026-12-24: aliases do `claude-agent` na família 5.6.** `claude-agent/opus` e
 > `claude-agent/sonnet` resolvem para `claude-opus-5-6` e `claude-sonnet-5-6`; o `haiku` segue no 5.5.
