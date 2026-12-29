@@ -1129,6 +1129,13 @@ São **estes dois** os providers locais — o `"ollama"` que existia aqui foi re
   a identidade pública continua sendo a do 27B; não se deve presumir que limites ou timeouts
   do provider `compactor` foram herdados apenas por trocar a URL. Desde 23/10, o plugin
   aplica diretamente o alvo suave de 40.960 e o teto de entrada de 57.344 (seção 8.3).
+- **O `chat_template_kwargs` é o piso, não um "opcional".** Com `-rea on` no servidor e o
+  template do Qwen3 default (`enable_thinking: true`, `reasoning_effort: xhigh`), tirar
+  o bloco do `options` não desliga o pensamento — faz o contrário: libera o esforço máximo.
+  Validado em 2026-12-29: mesmo pedido de "2+2" sem `chat_template_kwargs` gerou 170 chars
+  de `reasoning_content` e 48 tokens; com `enable_thinking: false` gerou 0 e 3 tokens. Se
+  um dia a intenção for desligar, troque para `{ "enable_thinking": false }` — ou volte o
+  `-rea off` no launcher, que é a tranca servidora.
 
 ### 8.2 Agentes
 
