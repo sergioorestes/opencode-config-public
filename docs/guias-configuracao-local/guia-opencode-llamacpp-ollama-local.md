@@ -1094,8 +1094,9 @@ restrição, somada às duas abaixo, que tornou o arranjo insustentável.
     "models": {
       "qwen3.8-27b": {
         "id": "qwen3.8-27b",
-        "options": { "parallel_tool_calls": false },
-        "tool_call": true, "reasoning": false,
+        "options": { "parallel_tool_calls": false,
+                     "chat_template_kwargs": { "enable_thinking": true, "reasoning_effort": "low" } },
+        "tool_call": true, "reasoning": true,
         "limit": { "input": 61440, "context": 65536, "output": 8192 }
       }
     }

@@ -1190,10 +1190,11 @@
           "id": "qwen3.8-27b",
           "name": "Qwen3.8 27B (llama.cpp :8009, ctx 64k)",
           "options": {
-            "parallel_tool_calls": false
+            "parallel_tool_calls": false,
+            "chat_template_kwargs": { "enable_thinking": true, "reasoning_effort": "low" }
           },
           "tool_call": true,
-          "reasoning": false,
+          "reasoning": true,
           "attachment": false,
           "temperature": true,
           // `input` 52.000 -> 61.440 em 2026-09-05, e o que mudou foi a SOMA, não o gosto:

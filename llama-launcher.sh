@@ -843,13 +843,17 @@ UD4XL_OT='blk\.(0|1|2|4|5|6|8|9|10|12|13|14|16|17|18|20|21|22|24|25|26|28|29|30|
 # 17/08 também dá 224/224 na REESCRITA de arquivo (cópia pesada). Aceitação alta demais em
 # trabalho novo é sintoma, não elogio. Ver a nota de temperatura dos agentes no opencode.jsonc: o
 # laço exigiu as DUAS pontas (greedy no cliente + penalidade inerte no servidor).
-# -rea off: o default do modelo é reasoning_effort xhigh, e a ~3,4 tok/s de geração um trace
-# longo de thinking inviabiliza uso interativo. MEDIDO em 2026-08-17, já COM o MTP ligado e
-# no menor esforço que o modelo publica (`--reasoning-effort low`): um pedido de uma classe
-# C# consumiu os 1200 tokens do orçamento INTEIROS no thinking e devolveu `content` VAZIO,
-# em 5,6 min — o thinking não cabe aqui nem com a especulação pagando 2×. Quem quiser tentar
-# assim mesmo liga por REQUEST (`chat_template_kwargs.reasoning_effort`), sem tocar no
-# servidor, e precisa de max_tokens ~4000 (≈15 min por resposta).
+# -rea on --reasoning-format deepseek (2026-12-29): troca `-rea off`. `-rea on` libera o
+# modo thinking no servidor (sem isto `-rea off` recusa em qualquer esforço); o format
+# `deepseek` extrai `<think>…</think>` para `message.reasoning_content`, campo que o
+# AI SDK do OpenCode entende — com `"reasoning": true` no modelo, aparece como bloco de
+# raciocínio em vez de poluir o `content`. Esforço do pensamento vai por REQUEST em
+# `chat_template_kwargs.reasoning_effort` no `opencode.jsonc`; o launcher não seta
+# `--reasoning-budget`, então o template do Qwen3 decide.
+# CUSTO MEDIDO em 2026-08-17 (base, MTP ligado, `reasoning_effort low`): 1200 tok de thinking
+# consumidos INTEIROS em 5,6 min, `content` VAZIO — precisa `max_tokens >= 4000`, ~15 min por
+# resposta. A LoRA fundida (22/11) foi tunada só em non-thinking, qualidade com `<think>`
+# não medida.
 # --no-mmproj: o Qwen3.8-27B tem visão, mas o projetor (0,86 GiB) não cabe no orçamento de
 # VRAM. Sem ele o servidor é text-only.
 # --alias: sem isto o id em GET /v1/models é o CAMINHO do .gguf, e o `provider.llamacpp`
@@ -2338,7 +2342,7 @@ ud4xl_args() {
         --alias   qwen3.8-27b \
         --spec-type draft-mtp \
         --jinja \
-        -rea off \
+        -rea on --reasoning-format deepseek \
         --no-mmproj \
         --no-ui \
         --metrics \
