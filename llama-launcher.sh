@@ -2337,7 +2337,8 @@ reavaliar_compactor() {
 # próxima subida. Não reinicie no meio de um turno agêntico — o cache de prompt
 # morre junto e o reprefill de uma janela de 27k custa ~90 s.
 ud4xl_args() {
-    echo "$LLAMA_BIN" \
+    # P-cores do i7-12700H são 0-11; isola de E-cores (12-19) que penalizam TG sob contenção
+    echo /usr/bin/taskset -c 0-11 "$LLAMA_BIN" \
         --model   "$UD4XL_MODEL" \
         --alias   qwen3.8-27b \
         --spec-type draft-mtp \

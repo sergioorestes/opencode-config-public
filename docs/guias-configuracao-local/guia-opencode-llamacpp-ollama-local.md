@@ -668,7 +668,8 @@ O `\.` no fim de cada alternativa é obrigatório: sem ele, `3` casaria `blk.30`
 | `--cache-type-k/v q4_0` | com `-ot`, o KV quantizado é o que permite 64k dentro da VRAM |
 | `--cache-ram 16384` | cache de prompt em RAM: **95,6%** dos tokens de prompt servidos do cache (3,41 M de 3,57 M), e cada turno reprocessa só o delta. Duas tentativas de baixar foram medidas e revertidas |
 | `--spec-type draft-mtp --spec-draft-n-max 2` | o GGUF traz cabeça MTP; aceitação observada de 0,94 a 1,00 no log |
-| `--threads 12 --threads-batch 20` | 12/20 contra 6/12: prefill empata, geração 4,61 contra 3,75 tok/s. Fixar em P-cores ficou dentro do ruído |
+| `--threads 12 --threads-batch 20` | 12/20 contra 6/12: prefill empata, geração 4,61 contra 3,75 tok/s. Fixar em P-cores ficou dentro do ruído em sistema isolado |
+| `taskset -c 0-11` (prefixo do launcher) | ±0% em sistema isolado; sob contenção externa (dotnet test, build pesado) isola das E-cores e recupera parte dos 30–50% perdidos em disputa de banda DDR5 (2026-12-29, seção 5.7) |
 | `--ubatch-size 1024` | com o `-ot`, 1024 cabe; `-ub` maior subiu VRAM sem ganho que pagasse |
 | `--parallel 1` | uma sessão por vez; mais slots dividiriam a janela |
 | `--model …opencode-merged-UD-Q4_K_XL.gguf` | adapter treinado por RL dentro do OpenCode (`harness-hub/Qwen3.8-27B-opencode-adapted-GGUF@53ffbb1c) **fundido** nos pesos desde 2026-11-22. Com `--lora` em runtime (21/11) o adapter custava ~140 MiB de VRAM, a VRAM livre caía abaixo do piso de 1.000 MiB do compactor e o 9B ia para CPU, derrubando o 27B a ~1,2 tok/s. Fundido: VRAM igual à do base, bateria de 30 execuções: 15/15 resolvidas contra 11/15 do base, mediana de 47% do base (seção 10.4.1) |
@@ -883,6 +884,52 @@ o swap global, sozinho, não demonstrava paginação do compactador.
 `tsc --noEmit`, `bash -n`, suíte shell e `git diff --check`. ShellCheck não ganhou ocorrências;
 as três anteriores permanecem. Ainda falta comparação pareada de compactações reais para
 medir latência e fidelidade semântica do resumo após o corte da entrada.
+
+### 5.7 2026-12-29: contenção externa + swap derrubam a geração em 34%; limpeza devolve o número
+
+Medido numa sessão com o `ProjetoE.Persistence.IntegrationTests` do `dotnet` disputando CPU
+(62% sustentado, 30 min) e com **942 MiB do processo do 27B em swap** apesar de 23 GiB
+disponíveis:
+
+| Estado | Taxa TG | Contexto |
+|---|---|---|
+| Em contenção (durante request real, `n_gen=1.781/8.192`) | **3,82 tok/s** | `swappiness=60`, threads do 27B migrando entre P (0–11) e E-cores (12–19), `VmSwap=942 MiB`, `dotnet test` em P-core |
+| Limpo (prompt fixo 128 tokens, sem contenção) | **5,81 tok/s** (+52%) | `swappiness=10`, `swapoff -a && swapon -a`, `dotnet test` encerrado, `taskset -apc 0-11` no PID vivo |
+| Limpo + `taskset` persistido no launcher (novo spawn) | **5,78 tok/s** | mesmo acima, com o prefixo `/usr/bin/taskset -c 0-11` no `ud4xl_args()` do `llama-launcher.sh` |
+
+**O que o número reafirma:** a geração está no limite de banda da DDR5 (ver cabeçalho do
+`llama-launcher.sh`, seção "TETO REAL"), então pinagem em P-cores sozinha não move o número.
+O ganho veio de **tirar quem disputava a mesma banda**: processo em P-core com 62% sustentado
+e página do modelo em swap (page fault durante decode custa milissegundos por token).
+
+**Aplicado permanentemente:**
+
+- `/etc/sysctl.d/99-llm-swap.conf` com `vm.swappiness=10`; o default de 60 permite o kernel
+  jogar páginas quentes do GGUF para swap quando há pressão transitória de outro app.
+- `taskset -c 0-11` como prefixo em `ud4xl_args()` do `llama-launcher.sh`. Em isolamento é
+  ±0% (confirmado nas duas medições acima — 5,81 vs 5,78 tok/s está no ruído), mas sob
+  contenção impede que threads caiam em E-core, onde o clock máximo é 3,5 GHz contra 4,6–4,7
+  dos P-cores. A conferência é `grep Cpus_allowed_list /proc/$(cat
+  ~/.local/share/llama-launcher/llama-server-ud4xl.pid)/status` — deve dar `0-11`.
+- Hábito: antes de culpar flag do servidor, rodar
+  `awk '/VmSwap/{print}' /proc/$(cat ~/.local/share/llama-launcher/llama-server-ud4xl.pid)/status`
+  e `ps aux --sort=-%cpu | head -5`. Se o 27B tem swap > 0 ou um processo em user space
+  passou de 50% CPU por mais de ~10 min, o gargalo está fora do llama-server.
+
+**`--mlock` testado e descartado neste host.** O flag garantiria que páginas do modelo não
+voltassem para swap sob pressão futura, mas:
+
+1. `RLIMIT_MEMLOCK` user default é 8 MiB; o modelo precisa de ~16 GiB. Sem elevar, `mmap +
+   mlock` falha silencioso e `VmLck` no `/proc/<pid>/status` fica em 0.
+2. Elevar via `setcap cap_ipc_lock+ep /opt/llama.cpp/llama-server` colocaria o binário em
+   modo seguro do dynamic linker, que **ignora `LD_LIBRARY_PATH`**. A unit do launcher
+   exporta `LD_LIBRARY_PATH=/usr/local/cuda-13/lib64:/usr/local/cuda-13/lib`; sem esse path,
+   `libcudart` não carrega e o servidor cai antes do primeiro token.
+3. Elevar via `/etc/security/limits.d/` exige `sudo` e logout/relogin para a sessão do user
+   pegar o novo hard limit.
+
+Com `swappiness=10` + `--cache-ram 16384` mantendo o prompt cache em RAM, o retorno marginal
+do `--mlock` ficou abaixo do custo de contornar as três armadilhas acima.
 
 ## 6. O launcher sob demanda (`:8011`) e o systemd
 
