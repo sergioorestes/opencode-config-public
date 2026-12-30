@@ -387,6 +387,31 @@ session alive for days, nor let it accumulate dozens of compactions. One trap wo
 re-opens the doomed session and re-triggers the same failing loop, so recover by starting OpenCode without
 `--continue`.
 
+## Update (2026-12-29): a competing CPU workload plus swap-out drops decode speed by a third
+
+Measured on this machine, mid-session, with no llama-server config change: decode dropped from the usual ~5.8 tok/s to **3.82 tok/s**. Two conditions overlapped — a `dotnet test` process holding 62 % of one CPU core for thirty minutes straight, and **942 MiB of the 27B's working set paged out to swap** while 23 GiB of RAM were still available. Both come from outside the llama-server flags that earlier sections of this report discussed.
+
+Decode on this configuration is DDR5-bandwidth-bound (51 of 65 layers live in system RAM; each generated token reads ~13 GB of Q4 weights over dual-channel DDR5). That is why pinning threads and tweaking `--threads` do not move the number in isolation — the `llama-launcher.sh` header had the same measurement on record: `-t 6 -C 0x555 --cpu-strict 1` on the P-cores gave 5.32 tok/s against 5.41 without pinning, within noise. What does move the number is **taking away whoever competes for the same bandwidth**. The recovery here was `vm.swappiness=10` persisted in `/etc/sysctl.d/99-llm-swap.conf`, `swapoff -a && swapon -a` to flush the 942 MiB, and killing the competing `dotnet test` — which brought decode back to **5.81 tok/s**, a 52 % recovery on the same hardware with no llama-server flag change.
+
+The P-core pin was made permanent anyway, as a prefix on the llama-server command in the launcher:
+
+```sh
+/usr/bin/taskset -c 0-11 llama-server …
+```
+
+In isolation it changes nothing (5.78 vs 5.81 tok/s in a paired benchmark, within noise). What it does is stop threads from being scheduled onto the E-cores (CPU 12–19 on the i7-12700H, max 3.5 GHz vs 4.6–4.7 GHz for the P-cores) when another workload appears — which is when the pin earns its keep.
+
+`--mlock` was tested on this host and dropped. The default `RLIMIT_MEMLOCK` is 8 MiB and the model needs ~16 GiB; raising it via `setcap cap_ipc_lock+ep` elevates the limit but puts the dynamic linker in secure mode, which ignores `LD_LIBRARY_PATH` — and this launcher relies on `LD_LIBRARY_PATH=/usr/local/cuda-13/lib64` to find `libcudart`. Raising the hard limit through `/etc/security/limits.d/` requires a session relogin. With `vm.swappiness=10` and `--cache-ram 16384` already keeping prompt caches in RAM, the marginal gain from `--mlock` did not justify working around either path.
+
+The diagnostic habit that made this quick to find: before touching any llama-server flag, read `VmSwap` from the server's own `/proc` entry and look at the top CPU users —
+
+```sh
+awk '/VmSwap/{print}' /proc/$(cat ~/.local/share/llama-launcher/llama-server-ud4xl.pid)/status
+ps aux --sort=-%cpu | head -5
+```
+
+If the 27B has `VmSwap > 0`, or a user-space process has held more than 50 % of one CPU for ten minutes, the bottleneck is outside the llama-server and no flag change on the server will move the number.
+
 ## Use it
 
 Build the merged GGUF as above, then swap the model and the sampler, and drop `--lora`:
