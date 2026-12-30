@@ -414,7 +414,7 @@ If the 27B has `VmSwap > 0`, or a user-space process has held more than 50 % of 
 
 Follow-up to the "merge the LoRA, don't load it" section, which noted that OpenCode addresses the thinking toggle through `chat_template_kwargs` per request. Through 2026-12-29 this machine's config declared TWO full model entries (`qwen3.8-27b-think` and `qwen3.8-27b-exec`) in order to surface both profiles in the TUI picker — same server, same weights, different sampler. The picker listed them side by side, which read as "two models" but is really one.
 
-As of this update the config has a single model `qwen3.8-27b` with a declared `variants.exec` block:
+As of this update the config has a single model `qwen3.8-27b` with two declared variants:
 
 ```jsonc
 "qwen3.8-27b": {
@@ -425,6 +425,14 @@ As of this update the config has a single model `qwen3.8-27b` with a declared `v
   },
   "capabilities": { "reasoning": { "supported": true, "effort": ["low"] } },
   "variants": {
+    "low": {
+      "options": {
+        "parallel_tool_calls": false,
+        "chat_template_kwargs": { "enable_thinking": true, "reasoning_effort": "low" }
+      },
+      "reasoning": true,
+      "capabilities": { "reasoning": { "supported": true, "effort": ["low"] } }
+    },
     "exec": {
       "options": {
         "parallel_tool_calls": false,
@@ -440,6 +448,8 @@ As of this update the config has a single model `qwen3.8-27b` with a declared `v
 Agents that benefit from thinking (code analysis and writing) reference `llamacpp/qwen3.8-27b`; agents that don't (execution, search, subagents) reference `llamacpp/qwen3.8-27b#exec`. A `/exec <message>` slash command (`command.exec` in the config, with `model: llamacpp/qwen3.8-27b#exec`) gives any thinking-on session a one-turn escape hatch to thinking-off — the OpenCode docs state that a command's `model` overrides every other model in that turn.
 
 Validated with `opencode run -m llamacpp/qwen3.8-27b#exec "<short prompt>"`: the step-finish event reported `reasoning: 0` tokens, confirming the server received `enable_thinking: false` and emitted no `<think>` block. No llama-server restart in between — the chat body is the only thing that changed. The `variants.<name>` shape is NOT documented on [opencode.ai/docs/config/](https://opencode.ai/docs/config/) (checked 2026-12-29 by web-fetch); it was accepted and normalized correctly by `opencode debug config`, which emits `{providerID, model, variant}` for every agent reference using `#exec`. If a future release of OpenCode rejects the shape, the two-entry split is still a working fallback.
+
+The `variants.low` block mirrors the base model's sampler and exists to keep the TUI label alive. When the user picks `low` from the effort menu, OpenCode writes `variant["llamacpp/qwen3.8-27b"] = "low"` to `~/.local/state/opencode/model.json`; on the next session it reads that back and expects to find a variant named `low` in the model. For catalogued models (Opus `xhigh`, Sol `medium`) the variant list comes from an external catalog, so `capabilities.reasoning.effort: [...]` in the config is enough. For a custom model it is not: `opencode debug config` drops `capabilities.reasoning` from the normalized model root in V2 — only `tools`, `input`, `output` survive there — so the variant list has to come from `variants.<name>` explicitly. Without `variants.low`, the state file points at a nonexistent variant, OpenCode falls back to the default, and the `· low` badge in the TUI header disappears. The redundant sampler in `variants.low` is the cost of the badge.
 
 ## Use it
 
