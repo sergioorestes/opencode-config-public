@@ -63,12 +63,8 @@ import { dirname, join } from "node:path"
 // o primeiro turno de toda sessão nova dispara o `small_model` por construção.
 
 const PROVIDER = "llamacpp"
-// Split think/exec (2026-12-29). Dois perfis em cima do mesmo llama-server (alias
-// `qwen3.8-27b` em :8009), para liberar thinking só onde paga. MODELOS carrega ambos;
-// MODELO continua existindo porque muitas toasts e logs citam o id diretamente — ele
-// aponta para o -think por default, que é o fluxo mais caro de encenar como "o 27B".
-const MODELOS = new Set(["qwen3.8-27b-think", "qwen3.8-27b-exec"])
-const MODELO = "qwen3.8-27b-think"
+// chave do modelo no `opencode.jsonc`; `#low` e `#exec` são variants, não ids
+const MODELO = "qwen3.8-27b"
 // O único agente que o `opencode.jsonc` aponta para este modelo. Usá-lo de outro agente
 // não quebra nada — só sai MUITO mais caro; ver `avisarAgenteErrado` no fim do arquivo.
 const AGENTE = "dotnet"
@@ -226,7 +222,7 @@ async function garantirCompactor(compactacao: boolean): Promise<void> {
 }
 
 function compactacaoLocal(event: { model: { providerID: string; id: string } }): boolean {
-  return event.model.providerID === PROVIDER && MODELOS.has(event.model.id)
+  return event.model.providerID === PROVIDER && event.model.id === MODELO
 }
 
 type ModeloCompactador = { providerID: string; id: string; variant?: string }
@@ -853,7 +849,7 @@ export const LlamaLauncherLegado = (async ({ $, client }) => {
         await compEmCurso
         return
       }
-      if (input.model.providerID !== PROVIDER || !MODELOS.has(input.model.id)) return
+      if (input.model.providerID !== PROVIDER || input.model.id !== MODELO) return
 
       // `limit.input` EXISTE — está no `opencode.jsonc` destes modelos (28672) e o binário é
       // 1.18.27 —, mas o `@opencode-ai/sdk` que o `@opencode-ai/plugin@1.18.8` traz só declara

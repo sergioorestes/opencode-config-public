@@ -46,7 +46,7 @@ OPENCODE = os.path.expanduser("~/.bun/bin/opencode")
 PORTA_SERVE = 4097
 PORTA_PROXY = 8019
 COMPACTOR = ("compactor", "qwen35-9b-q4km")
-LOCAL = ("llamacpp", "qwen3.8-27b-think")
+LOCAL = ("llamacpp", "qwen3.8-27b")
 
 
 # ── capturar ──────────────────────────────────────────────────────────────────

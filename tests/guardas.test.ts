@@ -118,7 +118,7 @@ const decisao = async (sessionID: string) => {
 }
 const instruido = async (sessionID: string) => {
   const s = { system: ["base"] }
-  await recontexto["experimental.chat.system.transform"]({ sessionID, model: { id: "qwen3.8-27b-think" } }, s)
+  await recontexto["experimental.chat.system.transform"]({ sessionID, model: { id: "qwen3.8-27b" } }, s)
   return s.system.some((t: string) => t.includes("LAÇO DE RECONTEXTO"))
 }
 const compactou = async (sessionID: string) => {
@@ -646,7 +646,7 @@ test("llama-launcher: compactação pede a reavaliação; título com o servidor
 
 test("llama-launcher v2: mantém Qwen local, escolhe Haiku para Opus e Luna low para Terra e Sol", async () => {
   const modulo = await import("../plugin/llama-launcher.ts")
-  expect(modulo.modeloCompactadorV2({ providerID: "llamacpp", id: "qwen3.8-27b-think" })).toBeUndefined()
+  expect(modulo.modeloCompactadorV2({ providerID: "llamacpp", id: "qwen3.8-27b" })).toBeUndefined()
   expect(modulo.modeloCompactadorV2({ providerID: "claude-agent", id: "opus" })).toEqual({
     providerID: "claude-agent", id: "haiku",
   })
@@ -691,7 +691,7 @@ test("llama-launcher v2: caminho legado do compactador local continua sem ferram
     "</template>",
   ].join("\n")
   const evento: any = {
-    model: { providerID: "llamacpp", id: "qwen3.8-27b-think" },
+    model: { providerID: "llamacpp", id: "qwen3.8-27b" },
     system: [{ type: "text", text: "base" }],
     messages: [
       { role: "user", content: [{ type: "text", text: "A tag <template> citada pelo usuário fica." }] },
@@ -746,7 +746,7 @@ test("llama-launcher v2: remove o envelope do corpo HTTP final da compactação"
   ].join("\n")
   const evento: any = {
     kind: "compaction",
-    model: { providerID: "llamacpp", id: "qwen3.8-27b-think" },
+    model: { providerID: "llamacpp", id: "qwen3.8-27b" },
     request: new Request("http://127.0.0.1:8010/v1/chat/completions", {
       method: "POST",
       headers: { "content-type": "application/json", "content-length": "999" },
@@ -776,7 +776,7 @@ test("llama-launcher v2: remove o envelope do corpo HTTP final da compactação"
 
 test("llama-launcher v2: sistema da compactação local fica só com a instrução do plugin", async () => {
   const modulo = await import("../plugin/llama-launcher.ts")
-  const preparo: any = { model: { providerID: "llamacpp", id: "qwen3.8-27b-think" }, system: [], messages: [], tools: {}, options: {} }
+  const preparo: any = { model: { providerID: "llamacpp", id: "qwen3.8-27b" }, system: [], messages: [], tools: {}, options: {} }
   modulo.prepararCompactacaoV2(preparo)
   const sistema: string = preparo.system[0].text
   const evento: any = requisicaoCompactacao([
@@ -795,7 +795,7 @@ test("llama-launcher v2: registra a sessão dona do 27B e da compactação local
   const modulo = await import("../plugin/llama-launcher.ts")
   const { readFileSync, existsSync, rmSync } = await import("node:fs")
   const { join } = await import("node:path")
-  const local = { providerID: "llamacpp", id: "qwen3.8-27b-think" }
+  const local = { providerID: "llamacpp", id: "qwen3.8-27b" }
   for (const f of ["dono-27b", "dono-compactor"]) rmSync(join(modulo.DIR_DONOS, f), { force: true })
 
   modulo.registrarDono({ sessionID: "ses_a", kind: "primary", model: local })
@@ -823,7 +823,7 @@ const contadorPorChars = (razao: number) => ({
 })
 const requisicaoCompactacao = (messages: any[]) => ({
   kind: "compaction",
-  model: { providerID: "llamacpp", id: "qwen3.8-27b-think" },
+  model: { providerID: "llamacpp", id: "qwen3.8-27b" },
   request: new Request("http://127.0.0.1:8010/v1/chat/completions", {
     method: "POST",
     headers: { "content-type": "application/json" },

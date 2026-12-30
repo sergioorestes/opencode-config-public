@@ -870,7 +870,7 @@
     },
     "dotnet": {
       "mode": "primary",
-      "model": "llamacpp/qwen3.8-27b",
+      "model": "llamacpp/qwen3.8-27b#low",
       "temperature": 0.7,
       "top_p": 0.8,
       "tools": {
@@ -899,7 +899,7 @@
     },
     "python": {
       "mode": "primary",
-      "model": "llamacpp/qwen3.8-27b",
+      "model": "llamacpp/qwen3.8-27b#low",
       "temperature": 0.7,
       "top_p": 0.8,
       "tools": {
@@ -928,7 +928,7 @@
     },
     "typescript": {
       "mode": "primary",
-      "model": "llamacpp/qwen3.8-27b",
+      "model": "llamacpp/qwen3.8-27b#low",
       "temperature": 0.7,
       "top_p": 0.8,
       "tools": {

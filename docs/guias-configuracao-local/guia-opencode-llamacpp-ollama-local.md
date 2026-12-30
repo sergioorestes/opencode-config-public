@@ -1198,32 +1198,30 @@ São **estes dois** os providers locais — o `"ollama"` que existia aqui foi re
   de `reasoning_content` e 48 tokens; com `enable_thinking: false` gerou 0 e 3 tokens. Se
   um dia a intenção for desligar, troque para `{ "enable_thinking": false }` — ou volte o
   `-rea off` no launcher, que é a tranca servidora.
-- **Rótulo de effort no TUI para modelo custom: TRÊS peças (2026-12-30, revisado).** Em modelo
-  catalogado (Claude Opus, GPT-6.2 Sol) o OpenCode gera a lista de variantes a partir do
-  catálogo externo e `capabilities.reasoning.effort: [...]` basta como declaração. Em modelo
-  custom o `opencode debug config` DESCARTA `capabilities.reasoning` na normalização V2 — só
-  sobram `tools`, `input`, `output` em `capabilities`. A variante tem de ser declarada
-  explicitamente em `models.<chave>.variants.<name>` para existir no runtime, e o TUI só
-  mostra o rótulo quando TRÊS peças coincidem: (1) a VARIANTE existe em `variants.<name>` do
-  modelo no `opencode.jsonc`, (2) `capabilities.reasoning.effort: ["low"]` também está no
-  modelo (o catálogo interno de efforts, ainda necessário para a família de variants mesmo
-  normalizada fora) e (3) `providerID/configKey: "low"` no user-state
-  `~/.local/state/opencode/model.json`, gravado por `preferences.saveVariant` quando o usuário
-  escolhe a variante no TUI. A chave do state é a **chave do config** (`llamacpp/qwen3.8-27b`),
-  não o `id` resolvido. Em máquina nova a seleção precisa ser feita uma vez no TUI — o
-  `opencode.jsonc` versionado sozinho não basta — e a sessão aberta carrega a lista uma vez;
-  depois de editar o jsonc, feche e reabra. A `variants.low` do modelo espelha o default do
-  modelo-base (thinking on + `reasoning_effort: low`) só para dar um id reconhecível ao TUI;
-  sem ela, o state `variant["llamacpp/qwen3.8-27b"] = "low"` aponta para variante inexistente,
-  o OpenCode cai para default e o rótulo some. O modo `exec` (sem thinking) declara
-  `capabilities.reasoning: { supported: false }` dentro de `variants.exec` para que o TUI
-  não mostre rótulo quando a variant estiver ativa; o `compactor` carrega a mesma declaração
-  no nível raiz pelo mesmo motivo.
+- **Rótulo de effort no TUI (2026-12-30, corrigido).** O TUI mostra a variante selecionada e a
+  procura nesta ordem: (1) `variant["<provider>/<chave>"]` em
+  `~/.local/state/opencode/model.json`, gravado quando o usuário escolhe a variante no TUI;
+  (2) o `#variant` do `model` do agente; (3) a variante do `model` do topo do config. O valor
+  `default` equivale a "nenhuma" e fica SEM rótulo.
+  - **Modelo local: a variante vem do agente, não do state.** O state vence o agente, então
+    uma entrada `"llamacpp/qwen3.8-27b": "low"` ali faz o `build`, declarado `#exec`, abrir em
+    `low` com thinking ligado. Por isso os agentes de raciocínio declaram `#low`, os de
+    execução declaram `#exec`, e o state NÃO tem entrada do Qwen. Escolher a variante no TUI
+    regrava a entrada; para voltar ao comportamento por agente, remova-a do `model.json`.
+  - **Em modelo custom a variante tem de existir em `models.<chave>.variants.<name>`.** O
+    `opencode debug config` descarta `capabilities.reasoning` na normalização V2, e variante
+    inexistente cai para o default, sem rótulo. A `variants.low` espelha o modelo-base
+    (thinking on + `reasoning_effort: low`). Com `variants.exec` ativa o rótulo é `exec`.
+  - **Modelos Claude e GPT: o effort padrão está gravado no state** (não versionado; refazer
+    em máquina nova). Opus 5.6, Opus 5.5, Sonnet 5.6 e Haiku 5.5 têm padrão `medium`; os
+    demais Claude, `high` (platform.claude.com/docs/en/build-with-claude/effort). Os GPT usam
+    `medium`, o `reasoningEffort` do provider `openai` no `opencode.jsonc`. Opus 4.7 e 4.8
+    ficam em `xhigh` por escolha. O `claude-haiku-4-5` não aceita effort e não tem rótulo.
 - **Variant `#exec` (2026-12-29, noite): um só modelo, dois modos de operar.** A entrada
   `variants.exec` declara um modo sem thinking em cima do MESMO `qwen3.8-27b`. Agentes de
   execução/busca (`build`, `general`, `explore`) referenciam `llamacpp/qwen3.8-27b#exec`;
-  agentes de raciocínio (`dotnet`, `python`, `typescript`, `pentest`, `whatsapp`) usam
-  `llamacpp/qwen3.8-27b` direto, herdando o `enable_thinking: true` do modelo-base. Para
+  agentes de raciocínio (`dotnet`, `python`, `typescript`, `pentest`, `whatsapp`) referenciam
+  `llamacpp/qwen3.8-27b#low`, com o mesmo `enable_thinking: true` do modelo-base. Para
   um turno pontual sem thinking há o slash command `/exec` (bloco `command.exec` no jsonc),
   cujo `model: llamacpp/qwen3.8-27b#exec` vence o do agente primário e do alias — a doc do
   OpenCode garante isso textualmente. O shape `variants.<name>` NÃO é público nos docs de
@@ -1237,7 +1235,7 @@ São **estes dois** os providers locais — o `"ollama"` que existia aqui foi re
 
 | Agente | Modelo |
 |---|---|
-| `dotnet`, `python`, `typescript` (primárias de código, análise pesada), `pentest`, `whatsapp` | `llamacpp/qwen3.8-27b` (thinking on, effort low) |
+| `dotnet`, `python`, `typescript` (primárias de código, análise pesada), `pentest`, `whatsapp` | `llamacpp/qwen3.8-27b#low` (thinking on, effort low) |
 | `build` (padrão do `opencode` puro), `general`, `explore` (subagentes) | `llamacpp/qwen3.8-27b#exec` |
 | `plan` | `claude-agent/sonnet` (Sonnet 5.6) |
 | `model` (topo do config) | `claude-agent/sonnet` (Sonnet 5.6) |
@@ -1411,7 +1409,7 @@ configured" até para o `cbm` e não serve de prova; confira no sidebar da sess�
 
 | Lançamento | Modelo | Compactação |
 |---|---|---|
-| `opencode` puro | Qwen3.8 27B local | **Qwen3.5 9B local (`:8010`)** |
+| `opencode` puro | Qwen3.8 27B local (`build`, variant `#exec`, thinking off) | **Qwen3.5 9B local (`:8010`)** |
 | `oc-qwen-local` (alias + `llamacpp/qwen3.8-27b`) | Qwen3.8 27B local (thinking on, effort low) | Qwen3.5 9B local (`bin/opencode:860-862`) |
 | `/exec <pedido>` (slash command, turno único) | Qwen3.8 27B local (variant `#exec`, thinking off) | Qwen3.5 9B local |
 | `oc-claude-work` / `oc-claude-personal` | Claude Opus 5.6 | Claude Haiku 5.5 |
@@ -1423,8 +1421,8 @@ todos entram pelo mesmo wrapper:
 `oc-claude-work` é `opencode --work`, `oc-claude-personal` é `opencode --personal`,
 `oc-codex-work` é `opencode --work --model openai/gpt-6.2-sol#medium`. Há também o do 27B
 local (2026-12-29, noite, modelo unificado): `oc-qwen-local` é `opencode --work --model
-llamacpp/qwen3.8-27b` — mesmo wrapper, perfil de trabalho carregado, thinking on por padrão
-com `reasoning_effort: low`. Para desligar o thinking num turno pontual a partir de
+llamacpp/qwen3.8-27b` — mesmo wrapper, perfil de trabalho carregado, thinking on com
+`reasoning_effort: low`: no TUI o wrapper converte o modelo sem variante em `#low`. Para desligar o thinking num turno pontual a partir de
 qualquer agente que use thinking, use `/exec <pedido>` (o `command.exec` do `opencode.jsonc`
 tem `model: llamacpp/qwen3.8-27b#exec` e vence o do agente primário). Também `opencode-gpt`
 (`--gpt`) e, mais abaixo no mesmo arquivo (`~/.bashrc:272`), `opencode-codex` (`--model

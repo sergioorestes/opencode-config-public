@@ -10,7 +10,7 @@ const contador = {
 }
 function evento(messages: any[], extra = {}) {
   return {
-    kind: "compaction", model: { providerID: "llamacpp", id: "qwen3.8-27b-think" },
+    kind: "compaction", model: { providerID: "llamacpp", id: "qwen3.8-27b" },
     request: new Request("http://127.0.0.1:8010/v1/chat/completions", {
       method: "POST", headers: { "content-type": "application/json", "content-length": "1" },
       body: JSON.stringify({ messages, stream: true, ...extra }),
@@ -48,7 +48,7 @@ test("preserva imagens e metadados ao reduzir partes textuais", async () => {
 })
 
 test("corpo final usa parâmetros do 9B, saída completa e thinking desativado", async () => {
-  const e = evento([{ role: "user", content: "Resumo" }], { model: "qwen3.8-27b-think", max_completion_tokens: 512, temperature: 0.7 })
+  const e = evento([{ role: "user", content: "Resumo" }], { model: "qwen3.8-27b", max_completion_tokens: 512, temperature: 0.7 })
   await limparRequisicaoCompactacaoV2(e, contador)
   const b = await e.request.json()
   expect(b.model).toBe("qwen35-9b-q4km")
@@ -100,7 +100,7 @@ test("chamadas pagas e turnos normais não recebem tuning local", async () => {
 })
 
 test("concisão mantém requisitos de retomada e desabilita ferramentas só no Qwen local", () => {
-  const e = { model: { providerID: "llamacpp", id: "qwen3.8-27b-think" }, system: [], messages: [], tools: { shell: {} }, options: {} } as any
+  const e = { model: { providerID: "llamacpp", id: "qwen3.8-27b" }, system: [], messages: [], tools: { shell: {} }, options: {} } as any
   prepararCompactacaoV2(e)
   expect(e.system[0].text).toContain("cada fato uma única vez")
   expect(e.system[0].text).toContain("Não sacrifique informações necessárias")
@@ -110,7 +110,7 @@ test("concisão mantém requisitos de retomada e desabilita ferramentas só no Q
 })
 
 test("compactação local pede o resumo em português e o corte do system preserva o pedido", async () => {
-  const e = { model: { providerID: "llamacpp", id: "qwen3.8-27b-think" }, system: [], messages: [], tools: {}, options: {} } as any
+  const e = { model: { providerID: "llamacpp", id: "qwen3.8-27b" }, system: [], messages: [], tools: {}, options: {} } as any
   prepararCompactacaoV2(e)
   const sistema: string = e.system[0].text
   expect(sistema).toContain("Português do Brasil")

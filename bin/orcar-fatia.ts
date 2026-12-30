@@ -33,7 +33,7 @@ const RESUMO = 2500
 function lerConfig(): { input: number; output: number; cauda: number } {
   const bruto = require('fs').readFileSync(CFG, 'utf8').replace(/^\s*\/\/.*$/gm, '')
   const cfg = JSON.parse(bruto)
-  const m = cfg.provider.llamacpp.models['qwen3.8-27b-think'].limit
+  const m = cfg.provider.llamacpp.models['qwen3.8-27b'].limit
   return { input: m.input, output: m.output, cauda: cfg.compaction.preserve_recent_tokens }
 }
 

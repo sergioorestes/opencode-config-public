@@ -1,7 +1,7 @@
 ---
 description: "Lê, busca, resume e responde conversas do WhatsApp pessoal pelo MCP local `whatsapp`. Sem shell, sem arquivos e sem web; envio só com confirmação."
 mode: primary
-model: llamacpp/qwen3.8-27b
+model: llamacpp/qwen3.8-27b#low
 temperature: 0.7
 top_p: 0.8
 permission:
