@@ -1146,6 +1146,12 @@ restrição, somada às duas abaixo, que tornou o arranjo insustentável.
         "tool_call": true, "reasoning": true,
         "capabilities": { "reasoning": { "supported": true, "effort": ["low"] } },
         "variants": {
+          "low": {
+            "options": { "parallel_tool_calls": false,
+                         "chat_template_kwargs": { "enable_thinking": true, "reasoning_effort": "low" } },
+            "reasoning": true,
+            "capabilities": { "reasoning": { "supported": true, "effort": ["low"] } }
+          },
           "exec": {
             "options": { "parallel_tool_calls": false,
                          "chat_template_kwargs": { "enable_thinking": false } },
@@ -1192,17 +1198,24 @@ São **estes dois** os providers locais — o `"ollama"` que existia aqui foi re
   de `reasoning_content` e 48 tokens; com `enable_thinking: false` gerou 0 e 3 tokens. Se
   um dia a intenção for desligar, troque para `{ "enable_thinking": false }` — ou volte o
   `-rea off` no launcher, que é a tranca servidora.
-- **Rótulo de effort no TUI para modelo custom: duas peças.** O `chat_template_kwargs.reasoning_effort`
-  controla só o SERVIDOR (o template Jinja) — não aparece no cabeçalho do TUI. Para o TUI
-  mostrar `· low` depois do nome do modelo (como acontece com Claude Opus `xhigh` e GPT-6.2 Sol
-  `medium`, que vêm do catálogo models.dev), o modelo custom precisa das duas peças:
-  (1) `capabilities.reasoning.effort: ["low"]` no `opencode.jsonc` para DECLARAR as variantes
-  disponíveis (shape V2 documentado em [opencode.ai/docs/models](https://opencode.ai/docs/models)),
-  e (2) `providerID/configKey: "low"` no user-state `~/.local/state/opencode/model.json`,
-  gravado pelo `preferences.saveVariant` quando o usuário escolhe uma variante no TUI. A
-  chave do state é a **chave do config** (`llamacpp/qwen3.8-27b`), não o `id` resolvido do
-  modelo. Em máquina nova a seleção precisa ser feita uma vez no TUI — o `opencode.jsonc`
-  versionado sozinho não basta. O modo `exec` (sem thinking) declara
+- **Rótulo de effort no TUI para modelo custom: TRÊS peças (2026-12-30, revisado).** Em modelo
+  catalogado (Claude Opus, GPT-6.2 Sol) o OpenCode gera a lista de variantes a partir do
+  catálogo externo e `capabilities.reasoning.effort: [...]` basta como declaração. Em modelo
+  custom o `opencode debug config` DESCARTA `capabilities.reasoning` na normalização V2 — só
+  sobram `tools`, `input`, `output` em `capabilities`. A variante tem de ser declarada
+  explicitamente em `models.<chave>.variants.<name>` para existir no runtime, e o TUI só
+  mostra o rótulo quando TRÊS peças coincidem: (1) a VARIANTE existe em `variants.<name>` do
+  modelo no `opencode.jsonc`, (2) `capabilities.reasoning.effort: ["low"]` também está no
+  modelo (o catálogo interno de efforts, ainda necessário para a família de variants mesmo
+  normalizada fora) e (3) `providerID/configKey: "low"` no user-state
+  `~/.local/state/opencode/model.json`, gravado por `preferences.saveVariant` quando o usuário
+  escolhe a variante no TUI. A chave do state é a **chave do config** (`llamacpp/qwen3.8-27b`),
+  não o `id` resolvido. Em máquina nova a seleção precisa ser feita uma vez no TUI — o
+  `opencode.jsonc` versionado sozinho não basta — e a sessão aberta carrega a lista uma vez;
+  depois de editar o jsonc, feche e reabra. A `variants.low` do modelo espelha o default do
+  modelo-base (thinking on + `reasoning_effort: low`) só para dar um id reconhecível ao TUI;
+  sem ela, o state `variant["llamacpp/qwen3.8-27b"] = "low"` aponta para variante inexistente,
+  o OpenCode cai para default e o rótulo some. O modo `exec` (sem thinking) declara
   `capabilities.reasoning: { supported: false }` dentro de `variants.exec` para que o TUI
   não mostre rótulo quando a variant estiver ativa; o `compactor` carrega a mesma declaração
   no nível raiz pelo mesmo motivo.

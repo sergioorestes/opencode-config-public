@@ -1225,6 +1225,15 @@
           "reasoning": true,
           "capabilities": { "reasoning": { "supported": true, "effort": ["low"] } },
           "variants": {
+            "low": {
+              "name": "Qwen3.8 27B (low)",
+              "options": {
+                "parallel_tool_calls": false,
+                "chat_template_kwargs": { "enable_thinking": true, "reasoning_effort": "low" }
+              },
+              "reasoning": true,
+              "capabilities": { "reasoning": { "supported": true, "effort": ["low"] } }
+            },
             "exec": {
               "name": "Qwen3.8 27B (exec, sem thinking)",
               "options": {
