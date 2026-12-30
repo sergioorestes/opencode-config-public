@@ -838,7 +838,7 @@
     // dois arquivos ficam no histórico do git. O binário continua sendo o do Ollama, porque
     // o `/opt/llama.cpp` local não abre o GGUF do Qwen3.5.
     "build": {
-      "model": "llamacpp/qwen3.8-27b-exec",
+      "model": "llamacpp/qwen3.8-27b#exec",
       "temperature": 0.7,
       "top_p": 0.8,
       "tools": {
@@ -870,7 +870,7 @@
     },
     "dotnet": {
       "mode": "primary",
-      "model": "llamacpp/qwen3.8-27b-think",
+      "model": "llamacpp/qwen3.8-27b",
       "temperature": 0.7,
       "top_p": 0.8,
       "tools": {
@@ -899,7 +899,7 @@
     },
     "python": {
       "mode": "primary",
-      "model": "llamacpp/qwen3.8-27b-think",
+      "model": "llamacpp/qwen3.8-27b",
       "temperature": 0.7,
       "top_p": 0.8,
       "tools": {
@@ -928,7 +928,7 @@
     },
     "typescript": {
       "mode": "primary",
-      "model": "llamacpp/qwen3.8-27b-think",
+      "model": "llamacpp/qwen3.8-27b",
       "temperature": 0.7,
       "top_p": 0.8,
       "tools": {
@@ -959,7 +959,7 @@
     // `ollama/qwen3-coder30-cpu` (18 GB em CPU, esgotava o swap ao lado do 27B), junto dos
     // subagentes próprios `geral` e `editor`; os três saíram nessa data, sem uso desde 14/09.
     "general": {
-      "model": "llamacpp/qwen3.8-27b-exec",
+      "model": "llamacpp/qwen3.8-27b#exec",
       "temperature": 0.7,
       "top_p": 0.8,
       "tools": {
@@ -972,7 +972,7 @@
       }
     },
     "explore": {
-      "model": "llamacpp/qwen3.8-27b-exec",
+      "model": "llamacpp/qwen3.8-27b#exec",
       "temperature": 0.7,
       "top_p": 0.8,
       "tools": {
@@ -1018,6 +1018,16 @@
       "model": "claude-agent/sonnet",
       "subtask": true,
       "template": "Pergunta que o modelo local desta sessão não alcança (conhecimento posterior ao C# 12 / Python 3.12, ou decisão de arquitetura com muitos lados): $ARGUMENTS\n\nResponda em Português do Brasil, começando pela conclusão. Cite arquivo:linha do repositório quando embasar algo em código daqui. NÃO HÁ servidor de documentação montado nesta máquina (o `mslearn` está desligado desde 2026-08-29 — ver o bloco `mcp`), então a fonte verificável é o DISCO: `docs/csharp14-net10.md`, `docs/python312.md`, `node_modules/**/*.d.ts`, o `.csproj`/`global.json`/`pyproject.toml` do projeto e o CHANGELOG do pacote. Se a resposta depender de versão de biblioteca e o disco não responder, diga em que versão você está se baseando e que não confirmou."
+    },
+    // `/exec` — turno único no 27B SEM thinking (variant `#exec` do `llamacpp/qwen3.8-27b`,
+    // declarada no bloco `provider.llamacpp.models`). Doc do OpenCode garante que `model`
+    // de command vence todo o resto, inclusive o modelo do agente primário e do alias.
+    // Útil quando o agente padrão (p.ex. `dotnet`, `python`, `typescript`, que rodam com
+    // thinking ON) precisa, por um turno, executar direto sem queimar tokens de `<think>`.
+    "exec": {
+      "description": "Roda o 27B local sem thinking neste turno (variant #exec)",
+      "model": "llamacpp/qwen3.8-27b#exec",
+      "template": "$ARGUMENTS"
     }
   },
   "provider": {
@@ -1187,16 +1197,26 @@
         "headerTimeout": 1800000
       },
       "models": {
-        // SPLIT think/exec (2026-12-29). Dois perfis em cima do MESMO llama-server (`id`
-        // idêntico, alias `qwen3.8-27b` no servidor): -think liga `<think>` no template com
-        // `reasoning_effort: low`, -exec desliga. Agentes de análise e escrita de código
-        // (dotnet, python, typescript) ficam no -think; agentes de execução, busca e
-        // subagentes (build, general, explore) ficam no -exec, onde thinking só queima tokens
-        // sem retorno. Valor do thinking medido ainda não em pedido real — a LoRA fundida em
-        // 22/11 foi tunada só non-thinking (ver bloco do launcher em :847).
-        "qwen3.8-27b-think": {
+        // UNIFICADO (2026-12-29, à noite). UM só modelo em cima do llama-server (`id`
+        // `qwen3.8-27b` no alias do servidor). PADRÃO = thinking ON + `reasoning_effort: low`,
+        // com rótulo "low" do effort aparecendo no TUI; `variants.exec` desliga o `<think>` do
+        // template e é selecionado pelo slash command `/exec` (`model: llamacpp/qwen3.8-27b#exec`)
+        // ou por alias com `-m llamacpp/qwen3.8-27b#exec`. Histórico (antes deste turno):
+        // existiam DUAS entradas separadas (`-think` e `-exec`, split de 2026-12-29/tarde);
+        // foram unificadas na variante nativa de modelo do OpenCode para deixar o jsonc com
+        // UM modelo visível no picker. Agentes de análise e escrita de código (dotnet, python,
+        // typescript) ficam no padrão (thinking); agentes de execução, busca e subagentes
+        // (build, general, explore) rodam `#exec`, onde thinking só queimaria tokens sem
+        // retorno — a LoRA fundida em 22/11 foi tunada só non-thinking (ver launcher :847).
+        //
+        // Shape de `variants.<name>` NÃO é público nos docs do opencode.ai/docs/config/
+        // (confirmado 2026-12-29 via web-fetch); espelha a raiz do modelo. Se um `opencode
+        // debug config` ou o próprio runtime recusar o shape, cair para dois modelos (como no
+        // backup em `/tmp/claude-1000/s/.../opencode.jsonc.bak-pre-unify`) e ler os docs de
+        // novo antes de insistir — o `/exec` command já é o caminho documentado.
+        "qwen3.8-27b": {
           "id": "qwen3.8-27b",
-          "name": "Qwen3.8 27B thinking (llama.cpp :8009, ctx 64k)",
+          "name": "Qwen3.8 27B (llama.cpp :8009, ctx 64k)",
           "options": {
             "parallel_tool_calls": false,
             "chat_template_kwargs": { "enable_thinking": true, "reasoning_effort": "low" }
@@ -1204,6 +1224,17 @@
           "tool_call": true,
           "reasoning": true,
           "capabilities": { "reasoning": { "supported": true, "effort": ["low"] } },
+          "variants": {
+            "exec": {
+              "name": "Qwen3.8 27B (exec, sem thinking)",
+              "options": {
+                "parallel_tool_calls": false,
+                "chat_template_kwargs": { "enable_thinking": false }
+              },
+              "reasoning": false,
+              "capabilities": { "reasoning": { "supported": false } }
+            }
+          },
           "attachment": false,
           "temperature": true,
           // `input` 52.000 -> 61.440 em 2026-09-05, e o que mudou foi a SOMA, não o gosto:
@@ -1231,32 +1262,6 @@
           //
           // MEXEU NO `tool_output.max_bytes`? REFAÇA ESTA SOMA — se ele voltar a 10.000, o
           // pior caso sobe para 2.870 e este `input` tem de descer para 60.292 ou menos.
-          "limit": {
-            "input": 61440,
-            "context": 65536,
-            "output": 8192
-          },
-          "modalities": {
-            "input": [
-              "text"
-            ],
-            "output": [
-              "text"
-            ]
-          }
-        },
-        "qwen3.8-27b-exec": {
-          "id": "qwen3.8-27b",
-          "name": "Qwen3.8 27B exec (llama.cpp :8009, ctx 64k)",
-          "options": {
-            "parallel_tool_calls": false,
-            "chat_template_kwargs": { "enable_thinking": false }
-          },
-          "tool_call": true,
-          "reasoning": false,
-          "capabilities": { "reasoning": { "supported": false } },
-          "attachment": false,
-          "temperature": true,
           "limit": {
             "input": 61440,
             "context": 65536,

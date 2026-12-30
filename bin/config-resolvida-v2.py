@@ -24,7 +24,10 @@ def slot_modelo(valor: Any) -> Any:
         return valor
     provider = valor.get("providerID")
     modelo = valor.get("model") or valor.get("modelID")
-    return f"{provider}/{modelo}" if provider and modelo else valor
+    if not (provider and modelo):
+        return valor
+    variant = valor.get("variant")
+    return f"{provider}/{modelo}#{variant}" if variant else f"{provider}/{modelo}"
 
 
 def normalizar(fontes: Any) -> dict[str, Any]:

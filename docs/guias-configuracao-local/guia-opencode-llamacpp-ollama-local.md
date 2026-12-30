@@ -1139,18 +1139,20 @@ restrição, somada às duas abaixo, que tornou o arranjo insustentável.
     "options": { "baseURL": "http://localhost:8009/v1", "apiKey": "llamacpp",
                  "headerTimeout": 1800000 },
     "models": {
-      "qwen3.8-27b-think": {
+      "qwen3.8-27b": {
         "id": "qwen3.8-27b",
         "options": { "parallel_tool_calls": false,
                      "chat_template_kwargs": { "enable_thinking": true, "reasoning_effort": "low" } },
         "tool_call": true, "reasoning": true,
-        "limit": { "input": 61440, "context": 65536, "output": 8192 }
-      },
-      "qwen3.8-27b-exec": {
-        "id": "qwen3.8-27b",
-        "options": { "parallel_tool_calls": false,
-                     "chat_template_kwargs": { "enable_thinking": false } },
-        "tool_call": true, "reasoning": false,
+        "capabilities": { "reasoning": { "supported": true, "effort": ["low"] } },
+        "variants": {
+          "exec": {
+            "options": { "parallel_tool_calls": false,
+                         "chat_template_kwargs": { "enable_thinking": false } },
+            "reasoning": false,
+            "capabilities": { "reasoning": { "supported": false } }
+          }
+        },
         "limit": { "input": 61440, "context": 65536, "output": 8192 }
       }
     }
@@ -1198,26 +1200,42 @@ São **estes dois** os providers locais — o `"ollama"` que existia aqui foi re
   disponíveis (shape V2 documentado em [opencode.ai/docs/models](https://opencode.ai/docs/models)),
   e (2) `providerID/configKey: "low"` no user-state `~/.local/state/opencode/model.json`,
   gravado pelo `preferences.saveVariant` quando o usuário escolhe uma variante no TUI. A
-  chave do state é a **chave do config** (`llamacpp/qwen3.8-27b-think`), não o `id`
-  resolvido (`qwen3.8-27b`). Em máquina nova a seleção precisa ser feita uma vez no TUI —
-  o `opencode.jsonc` versionado sozinho não basta. Modelos sem reasoning (`-exec`,
-  `compactor`) ganharam `capabilities.reasoning: { supported: false }` para declarar
-  explicitamente a ausência — não mostram rótulo, que é o comportamento correto.
+  chave do state é a **chave do config** (`llamacpp/qwen3.8-27b`), não o `id` resolvido do
+  modelo. Em máquina nova a seleção precisa ser feita uma vez no TUI — o `opencode.jsonc`
+  versionado sozinho não basta. O modo `exec` (sem thinking) declara
+  `capabilities.reasoning: { supported: false }` dentro de `variants.exec` para que o TUI
+  não mostre rótulo quando a variant estiver ativa; o `compactor` carrega a mesma declaração
+  no nível raiz pelo mesmo motivo.
+- **Variant `#exec` (2026-12-29, noite): um só modelo, dois modos de operar.** A entrada
+  `variants.exec` declara um modo sem thinking em cima do MESMO `qwen3.8-27b`. Agentes de
+  execução/busca (`build`, `general`, `explore`) referenciam `llamacpp/qwen3.8-27b#exec`;
+  agentes de raciocínio (`dotnet`, `python`, `typescript`, `pentest`, `whatsapp`) usam
+  `llamacpp/qwen3.8-27b` direto, herdando o `enable_thinking: true` do modelo-base. Para
+  um turno pontual sem thinking há o slash command `/exec` (bloco `command.exec` no jsonc),
+  cujo `model: llamacpp/qwen3.8-27b#exec` vence o do agente primário e do alias — a doc do
+  OpenCode garante isso textualmente. O shape `variants.<name>` NÃO é público nos docs de
+  `/config/` (confirmado 2026-12-29 via web-fetch e `opencode debug config`); espelha a raiz
+  do modelo e foi validado em runtime com `opencode run -m llamacpp/qwen3.8-27b#exec "..."`
+  devolvendo `reasoning: 0` tokens. Se um `opencode debug config` futuro recusar o shape,
+  reverter para dois modelos separados — o backup do split anterior fica em
+  `/tmp/claude-1000/s/.../opencode.jsonc.bak-pre-unify`.
 
 ### 8.2 Agentes
 
 | Agente | Modelo |
 |---|---|
-| `dotnet`, `python`, `typescript` (primárias de código, análise pesada), `pentest` | `llamacpp/qwen3.8-27b-think` |
-| `build` (padrão do `opencode` puro), `general`, `explore` (subagentes) | `llamacpp/qwen3.8-27b-exec` |
+| `dotnet`, `python`, `typescript` (primárias de código, análise pesada), `pentest`, `whatsapp` | `llamacpp/qwen3.8-27b` (thinking on, effort low) |
+| `build` (padrão do `opencode` puro), `general`, `explore` (subagentes) | `llamacpp/qwen3.8-27b#exec` |
 | `plan` | `claude-agent/sonnet` (Sonnet 5.6) |
 | `model` (topo do config) | `claude-agent/sonnet` (Sonnet 5.6) |
 
-O split think/exec (2026-12-29) é dois perfis OpenCode em cima do MESMO `llama-server` (alias
-`qwen3.8-27b` em :8009) — só muda o `chat_template_kwargs`. Thinking liga só nas primárias
-que fazem análise e escrita de código (os "afinados" do `plugin/llama-launcher.ts`); os
-loops de execução e busca ficam no `-exec` (`enable_thinking: false`), onde o `<think>`
-só queima token.
+O modelo unificado (2026-12-29, noite) é UM só perfil OpenCode em cima do `llama-server`
+(alias `qwen3.8-27b` em :8009) — a variant `#exec` troca o `chat_template_kwargs` para
+desligar o `<think>`. Thinking liga só nas primárias que fazem análise e escrita de código
+(os "afinados" do `plugin/llama-launcher.ts`); os loops de execução e busca ficam na variant
+`#exec` (`enable_thinking: false`), onde o `<think>` só queima token. Para um turno
+pontual sem thinking a partir de um agente que roda com thinking, use `/exec <pedido>`
+(bloco `command.exec` do jsonc; o `model` dele vence o do agente primário).
 | `small_model` | `claude-agent/haiku` (Haiku 5.5) |
 
 Os seis agentes do 27B (`build`, `dotnet`, `python`, `typescript`, `general` e `explore`) rodam
@@ -1381,8 +1399,8 @@ configured" até para o `cbm` e não serve de prova; confira no sidebar da sess�
 | Lançamento | Modelo | Compactação |
 |---|---|---|
 | `opencode` puro | Qwen3.8 27B local | **Qwen3.5 9B local (`:8010`)** |
-| `oc-qwen-think` (alias + `llamacpp/qwen3.8-27b-think`) | Qwen3.8 27B local (thinking on) | Qwen3.5 9B local (`bin/opencode:860-862`) |
-| `oc-qwen-exec` (alias + `llamacpp/qwen3.8-27b-exec`) | Qwen3.8 27B local (thinking off) | Qwen3.5 9B local (`bin/opencode:860-862`) |
+| `oc-qwen-local` (alias + `llamacpp/qwen3.8-27b`) | Qwen3.8 27B local (thinking on, effort low) | Qwen3.5 9B local (`bin/opencode:860-862`) |
+| `/exec <pedido>` (slash command, turno único) | Qwen3.8 27B local (variant `#exec`, thinking off) | Qwen3.5 9B local |
 | `oc-claude-work` / `oc-claude-personal` | Claude Opus 5.6 | Claude Haiku 5.5 |
 | alias + `--agent plan` | Claude Sonnet 5.6 | Claude Haiku 5.5 |
 | `oc-codex-work` | GPT-6.2 Sol (`variant: medium`) | GPT-6 Luna (`variant: low`) |
@@ -1390,12 +1408,14 @@ configured" até para o `cbm` e não serve de prova; confira no sidebar da sess�
 Os aliases do **OpenCode** são de shell, definidos no bloco iniciado em `~/.bashrc:235`, e
 todos entram pelo mesmo wrapper:
 `oc-claude-work` é `opencode --work`, `oc-claude-personal` é `opencode --personal`,
-`oc-codex-work` é `opencode --work --model openai/gpt-6.2-sol#medium`. Há ainda o par do
-27B local (2026-12-29, split think/exec): `oc-qwen-think` (`--work --model
-llamacpp/qwen3.8-27b-think`) para raciocínio e `oc-qwen-exec` (`--work --model
-llamacpp/qwen3.8-27b-exec`) para execução — mesma credencial de trabalho carregada, só muda
-o `chat_template_kwargs`. Também `opencode-gpt` (`--gpt`) e, mais abaixo no mesmo arquivo
-(`~/.bashrc:272`), `opencode-codex` (`--model openai/gpt-6.1-terra`, sem perfil).
+`oc-codex-work` é `opencode --work --model openai/gpt-6.2-sol#medium`. Há também o do 27B
+local (2026-12-29, noite, modelo unificado): `oc-qwen-local` é `opencode --work --model
+llamacpp/qwen3.8-27b` — mesmo wrapper, perfil de trabalho carregado, thinking on por padrão
+com `reasoning_effort: low`. Para desligar o thinking num turno pontual a partir de
+qualquer agente que use thinking, use `/exec <pedido>` (o `command.exec` do `opencode.jsonc`
+tem `model: llamacpp/qwen3.8-27b#exec` e vence o do agente primário). Também `opencode-gpt`
+(`--gpt`) e, mais abaixo no mesmo arquivo (`~/.bashrc:272`), `opencode-codex` (`--model
+openai/gpt-6.1-terra`, sem perfil).
 
 O alias `codex-work`, em `~/.bashrc:156`, pertence a outra superfície: chama diretamente
 `$HOME/.local/bin/codex` com `CODEX_HOME=~/.codex-work`. Portanto, usa a autenticação e o

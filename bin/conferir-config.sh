@@ -377,19 +377,49 @@ conferir_resolucao() {
     return
   fi
 
-  slots=$(printf '%s' "$resolvida" | python3 -c '
-import sys, json
+  slots=$(printf '%s' "$resolvida" | DISPONIVEIS="$disponiveis" python3 -c '
+import sys, os, json
 d = json.load(sys.stdin)
+disponiveis = set(os.environ.get("DISPONIVEIS", "").splitlines())
+
+def variants_do_config(valor_base):
+    # valor_base = "provider/chave"; devolve ids das variants declaradas em config
+    if "/" not in valor_base:
+        return set()
+    prov, chave = valor_base.split("/", 1)
+    provs = d.get("provider") or d.get("providers") or {}
+    mod = provs.get(prov, {}).get("models", {}).get(chave)
+    if not isinstance(mod, dict):
+        return set()
+    vs = mod.get("variants")
+    if isinstance(vs, list):
+        return {v.get("id") for v in vs if isinstance(v, dict) and v.get("id")}
+    if isinstance(vs, dict):
+        return set(vs.keys())
+    return set()
+
+def verifica(onde, valor):
+    base = valor.split("#", 1)[0]
+    if base not in disponiveis:
+        print("ERRO\t%s\t%s\tbase" % (onde, valor))
+        return
+    if "#" in valor:
+        variant = valor.split("#", 1)[1]
+        if variant not in variants_do_config(base):
+            print("ERRO\t%s\t%s\tvariant" % (onde, valor))
+
 for chave in ("model", "small_model"):
     if d.get(chave):
-        print("%s\t%s" % (chave, d[chave]))
+        verifica(chave, d[chave])
 for nome, a in sorted(d.get("agent", {}).items()):
     if a.get("model"):
-        print("agent.%s.model\t%s" % (nome, a["model"]))
+        verifica("agent.%s.model" % nome, a["model"])
 ')
-  while IFS=$'\t' read -r onde valor; do
-    [ -z "${valor:-}" ] && continue
-    if ! printf '%s\n' "$disponiveis" | grep -qxF "$valor"; then
+  while IFS=$'\t' read -r _tag onde valor motivo; do
+    [ "$_tag" = ERRO ] || continue
+    if [ "$motivo" = variant ]; then
+      erro "$rotulo: $onde = \"$valor\" usa um \`#variant\` não declarado em \`provider.<prov>.models.<chave>.variants\`"
+    else
       erro "$rotulo: $onde = \"$valor\" não existe em \`opencode models\` (o valor é \`provider/CHAVE do mapa de models\`, não o campo \`id\`)"
     fi
   done <<< "$slots"
@@ -863,7 +893,7 @@ for agente, (alvo, comandos) in vias.items():
             template = cfg.get("command", {}).get(comando, {}).get("template", "")
             if not template or any(p in template for p in premissas_do_qwen):
                 print(agente, modelo, comando); raise SystemExit(1)
-    for modelo_local in ("llamacpp/qwen3.8-27b-think", "llamacpp/qwen3.8-27b-exec", "compactor/qwen35-9b-q4km"):
+    for modelo_local in ("llamacpp/qwen3.8-27b", "llamacpp/qwen3.8-27b#exec", "compactor/qwen35-9b-q4km"):
         local = traduz(modelo_local, agente)
         if "prompt" in local["agent"][agente] or "command" in local:
             print(agente, modelo_local); raise SystemExit(1)
