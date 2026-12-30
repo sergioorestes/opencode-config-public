@@ -1103,6 +1103,7 @@
           "name": "Qwen3.5 9B (compactação, CPU pura, ctx 64k)",
           "tool_call": false,
           "reasoning": false,
+          "capabilities": { "reasoning": { "supported": false } },
           "attachment": false,
           "temperature": true,
           // SUPERADO ATÉ O PARÁGRAFO DE 2026-09-16: os tetos citados daqui até lá (40.960 de
@@ -1202,6 +1203,7 @@
           },
           "tool_call": true,
           "reasoning": true,
+          "capabilities": { "reasoning": { "supported": true, "effort": ["low"] } },
           "attachment": false,
           "temperature": true,
           // `input` 52.000 -> 61.440 em 2026-09-05, e o que mudou foi a SOMA, não o gosto:
@@ -1252,6 +1254,7 @@
           },
           "tool_call": true,
           "reasoning": false,
+          "capabilities": { "reasoning": { "supported": false } },
           "attachment": false,
           "temperature": true,
           "limit": {

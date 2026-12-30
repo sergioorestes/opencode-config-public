@@ -1190,6 +1190,19 @@ São **estes dois** os providers locais — o `"ollama"` que existia aqui foi re
   de `reasoning_content` e 48 tokens; com `enable_thinking: false` gerou 0 e 3 tokens. Se
   um dia a intenção for desligar, troque para `{ "enable_thinking": false }` — ou volte o
   `-rea off` no launcher, que é a tranca servidora.
+- **Rótulo de effort no TUI para modelo custom: duas peças.** O `chat_template_kwargs.reasoning_effort`
+  controla só o SERVIDOR (o template Jinja) — não aparece no cabeçalho do TUI. Para o TUI
+  mostrar `· low` depois do nome do modelo (como acontece com Claude Opus `xhigh` e GPT-6.2 Sol
+  `medium`, que vêm do catálogo models.dev), o modelo custom precisa das duas peças:
+  (1) `capabilities.reasoning.effort: ["low"]` no `opencode.jsonc` para DECLARAR as variantes
+  disponíveis (shape V2 documentado em [opencode.ai/docs/models](https://opencode.ai/docs/models)),
+  e (2) `providerID/configKey: "low"` no user-state `~/.local/state/opencode/model.json`,
+  gravado pelo `preferences.saveVariant` quando o usuário escolhe uma variante no TUI. A
+  chave do state é a **chave do config** (`llamacpp/qwen3.8-27b-think`), não o `id`
+  resolvido (`qwen3.8-27b`). Em máquina nova a seleção precisa ser feita uma vez no TUI —
+  o `opencode.jsonc` versionado sozinho não basta. Modelos sem reasoning (`-exec`,
+  `compactor`) ganharam `capabilities.reasoning: { supported: false }` para declarar
+  explicitamente a ausência — não mostram rótulo, que é o comportamento correto.
 
 ### 8.2 Agentes
 
